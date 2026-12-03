@@ -3,19 +3,22 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, FileText,
-  LayoutDashboard, LogOut, Plus, Search, Sparkles, Tags, TrendingUp, Wallet, X,
+  LayoutDashboard, LogOut, Plus, Repeat, Search, Sparkles, Tags, TrendingUp, Wallet, X,
 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import { authLinkError, hasSupabaseConfig, openedFromRecoveryLink, supabase } from "@/lib/supabase";
 import {
   ALL, byDateDesc, currentMonth, greetingFor, money, monthLabel, monthName, shiftMonth, sumBy, todayLocal,
-  type Category, type CategoryPatch, type Kind, type Period, type Transaction, type TransactionInput,
+  type Category, type CategoryPatch, type Kind, type Period, type RecurringInput, type RecurringPatch, type RecurringRule,
+  type Transaction, type TransactionInput,
 } from "@/lib/finance";
 import { localStore, supabaseStore, type Store } from "@/lib/store";
 import AuthScreen, { NewPasswordScreen } from "@/app/components/AuthScreen";
 import BudgetPanel from "@/app/components/BudgetPanel";
 import CategoryBreakdown from "@/app/components/CategoryBreakdown";
 import CategoryManager from "@/app/components/CategoryManager";
+import RecurringManager from "@/app/components/RecurringManager";
+import UpcomingPanel from "@/app/components/UpcomingPanel";
 import TransactionModal from "@/app/components/TransactionModal";
 
 // Banco (Supabase) quando configurado; senão, modo demonstração no navegador.
@@ -24,6 +27,7 @@ const store: Store = supabase ? supabaseStore(supabase) : localStore();
 export default function Home() {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [recurring, setRecurring] = useState<RecurringRule[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [search, setSearch] = useState("");
@@ -31,8 +35,10 @@ export default function Home() {
   const [period, setPeriod] = useState<Period>(currentMonth);
   // Categoria escolhida no gráfico de gastos (filtra a lista).
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
-  // Formulário de lançamento: null = fechado; "new" = novo; ou o lançamento em edição.
-  const [form, setForm] = useState<null | "new" | Transaction>(null);
+  // Formulário de lançamento: null = fechado; "new" = novo; "new-recurring" = novo já repetindo; ou o lançamento em edição.
+  const [form, setForm] = useState<null | "new" | "new-recurring" | Transaction>(null);
+  // Janela de recorrentes: null = fechada; { focusId } = aberta (opcionalmente editando uma regra).
+  const [rulesManager, setRulesManager] = useState<null | { focusId: string | null }>(null);
   // Janela de categorias: null = fechada; { limitFor } = aberta (opcionalmente já no limite de uma categoria).
   const [manager, setManager] = useState<null | { limitFor: string | null }>(null);
   // Data/hora só é definida no navegador, para o cabeçalho refletir o horário local do usuário.
@@ -71,6 +77,7 @@ export default function Home() {
   useEffect(() => {
     setTransactions([]);
     setCategories([]);
+    setRecurring([]);
     setCategoryFilter(null);
     setLoaded(false);
     setLoadError("");
@@ -81,6 +88,7 @@ export default function Home() {
         if (cancelled) return;
         setCategories(data.categories);
         setTransactions(data.transactions);
+        setRecurring(data.recurring);
       })
       .catch(() => { if (!cancelled) setLoadError("Não foi possível carregar seus dados. Recarregue a página para tentar de novo."); })
       .finally(() => { if (!cancelled) setLoaded(true); });
@@ -134,6 +142,30 @@ export default function Home() {
     if (period !== ALL && !saved.date.startsWith(period)) changePeriod(saved.date.slice(0, 7));
   }
 
+  /** Recarrega tudo (e gera os recorrentes que venceram). */
+  async function reload() {
+    const data = await store.load();
+    setCategories(data.categories);
+    setTransactions(data.transactions);
+    setRecurring(data.recurring);
+  }
+
+  async function saveRecurring(input: RecurringInput) {
+    await store.createRecurring(input);
+    await reload();
+    setForm(null);
+  }
+
+  async function updateRecurring(id: string, patch: RecurringPatch) {
+    await store.updateRecurring(id, patch);
+    await reload();
+  }
+
+  async function deleteRecurring(id: string) {
+    await store.deleteRecurring(id);
+    await reload();
+  }
+
   async function deleteTransaction(t: Transaction) {
     await store.deleteTransaction(t.id);
     setTransactions(prev => prev.filter(x => x.id !== t.id));
@@ -154,7 +186,10 @@ export default function Home() {
   async function deleteCategory(id: string, moveTo: string | null) {
     await store.deleteCategory(id, moveTo);
     setCategories(prev => prev.filter(c => c.id !== id));
-    if (moveTo) setTransactions(prev => prev.map(t => (t.categoryId === id ? { ...t, categoryId: moveTo } : t)));
+    if (moveTo) {
+      setTransactions(prev => prev.map(t => (t.categoryId === id ? { ...t, categoryId: moveTo } : t)));
+      setRecurring(prev => prev.map(r => (r.categoryId === id ? { ...r, categoryId: moveTo } : r)));
+    }
     if (categoryFilter === id) setCategoryFilter(moveTo);
   }
 
@@ -193,6 +228,7 @@ export default function Home() {
         <nav>
           <div className="nav-item active" aria-current="page"><LayoutDashboard size={18}/> Visão geral</div>
           <button type="button" className="nav-item" onClick={() => setManager({ limitFor: null })}><Tags size={18}/> Categorias</button>
+          <button type="button" className="nav-item" onClick={() => setRulesManager({ focusId: null })}><Repeat size={18}/> Recorrentes</button>
         </nav>
         <div className="sidebar-bottom">
           {supabase && <button type="button" className="nav-item" onClick={signOut}><LogOut size={18}/> Sair</button>}
@@ -247,13 +283,14 @@ export default function Home() {
                   : listed.map(t => (
                     <button type="button" className="transaction-row" key={t.id} onClick={() => setForm(t)} title="Editar ou excluir">
                       <div className={`transaction-symbol ${t.kind}`}>{t.kind === "income" ? <ArrowDownLeft size={18}/> : <ArrowUpRight size={18}/>}</div>
-                      <div className="transaction-info"><b>{t.title}</b><span>{nameOf(t.categoryId)} · {new Date(`${t.date}T12:00:00`).toLocaleDateString("pt-BR")}</span></div>
+                      <div className="transaction-info"><b>{t.title}</b><span>{t.recurringId && <Repeat size={10} className="row-repeat" aria-label="Recorrente" />}{nameOf(t.categoryId)} · {new Date(`${t.date}T12:00:00`).toLocaleDateString("pt-BR")}</span></div>
                       <strong className={t.kind === "income" ? "amount-in" : "amount-out"}>{t.kind === "income" ? "+" : "−"} {money(t.amount)}</strong>
                     </button>
                   ))}
               </div>
             </div>
             <div className="side-stack">
+            {now && <UpcomingPanel rules={recurring} names={categoryNames} today={todayLocal()} onManage={() => setRulesManager({ focusId: null })} />}
             <BudgetPanel
               categories={categories}
               transactions={inPeriod}
@@ -282,8 +319,12 @@ export default function Home() {
 
       {form && (
         <TransactionModal
-          key={form === "new" ? "new" : form.id}
-          editing={form === "new" ? null : form}
+          key={typeof form === "string" ? form : form.id}
+          editing={typeof form === "string" ? null : form}
+          initialRepeat={form === "new-recurring"}
+          rule={typeof form === "string" || !form.recurringId ? null : recurring.find(r => r.id === form.recurringId) ?? null}
+          onOpenRecurring={() => { if (typeof form !== "string" && form.recurringId) { setRulesManager({ focusId: form.recurringId }); setForm(null); } }}
+          onSaveRecurring={saveRecurring}
           categories={categories}
           defaultDate={newTransactionDate}
           onSave={saveTransaction}
@@ -296,11 +337,23 @@ export default function Home() {
         <CategoryManager
           categories={categories}
           transactions={transactions}
+          recurring={recurring}
           initialLimitFor={manager.limitFor}
           onCreate={createCategory}
           onUpdate={updateCategory}
           onDelete={deleteCategory}
           onClose={() => setManager(null)}
+        />
+      )}
+      {rulesManager && (
+        <RecurringManager
+          rules={recurring}
+          categories={categories}
+          focusId={rulesManager.focusId}
+          onUpdate={updateRecurring}
+          onDelete={deleteRecurring}
+          onCreate={() => { setRulesManager(null); setForm("new-recurring"); }}
+          onClose={() => setRulesManager(null)}
         />
       )}
     </main>

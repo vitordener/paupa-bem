@@ -44,7 +44,9 @@ No Render, as mesmas duas variáveis ficam em Environment. Como começam com `NE
 - `app/components/BudgetPanel.tsx`: orçamento do mês (limite por categoria)
 - `app/components/CategoryBreakdown.tsx`: gastos por categoria do período
 - `app/components/CategoryManager.tsx`: criar, renomear e excluir categorias
+- `app/components/RecurringManager.tsx`: lançamentos recorrentes (editar ou parar de repetir)
 - `app/components/TransactionModal.tsx`: formulário de lançamento
+- `app/components/UpcomingPanel.tsx`: recorrentes que ainda vão cair no mês
 - `lib/finance.ts`: tipos e cálculos (valores, datas, períodos)
 - `lib/store.ts`: acesso aos dados (Supabase ou navegador, com a mesma interface)
 - `lib/supabase.ts`: cliente Supabase

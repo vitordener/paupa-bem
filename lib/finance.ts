@@ -19,9 +19,55 @@ export type Transaction = {
   date: string; // AAAA-MM-DD
   amount: number;
   kind: Kind;
+  /** Regra recorrente que gerou este lançamento (null = lançamento avulso). */
+  recurringId: string | null;
 };
 
-export type TransactionInput = Omit<Transaction, "id"> & { id?: string };
+export type TransactionInput = Omit<Transaction, "id" | "recurringId"> & { id?: string };
+
+/** Regra de lançamento mensal (aluguel, salário, assinatura...). */
+export type RecurringRule = {
+  id: string;
+  title: string;
+  categoryId: string;
+  amount: number;
+  kind: Kind;
+  /** Dia do mês (1–31). Em meses mais curtos, vale o último dia. */
+  day: number;
+  /** Primeiro mês da regra (AAAA-MM). */
+  startMonth: string;
+  /** Último mês já gerado (AAAA-MM) ou null. */
+  lastGenerated: string | null;
+};
+
+export type RecurringInput = Pick<RecurringRule, "title" | "categoryId" | "amount" | "kind" | "day" | "startMonth">;
+export type RecurringPatch = Partial<Pick<RecurringRule, "title" | "categoryId" | "amount" | "day">>;
+
+/** Data da ocorrência de um dia num mês (AAAA-MM), ajustando para o último dia em meses curtos. */
+export function occurrenceDate(month: string, day: number) {
+  const [y, m] = month.split("-").map(Number);
+  const last = new Date(y, m, 0).getDate();
+  return `${month}-${String(Math.min(day, last)).padStart(2, "0")}`;
+}
+
+/** Ocorrências que já venceram (até `today`) e ainda não foram geradas. */
+export function dueOccurrences(rule: RecurringRule, today: string) {
+  const out: { month: string; date: string }[] = [];
+  let month = rule.lastGenerated ? shiftMonth(rule.lastGenerated, 1) : rule.startMonth;
+  for (let i = 0; i < 600; i++) {
+    const date = occurrenceDate(month, rule.day);
+    if (date > today) break;
+    out.push({ month, date });
+    month = shiftMonth(month, 1);
+  }
+  return out;
+}
+
+/** Próxima ocorrência ainda não gerada (pode ser neste mês ou depois). */
+export function nextOccurrence(rule: RecurringRule) {
+  const month = rule.lastGenerated ? shiftMonth(rule.lastGenerated, 1) : rule.startMonth;
+  return occurrenceDate(month, rule.day);
+}
 
 export const DEFAULT_CATEGORIES: { name: string; kind: Kind }[] = [
   ...["Alimentação", "Moradia", "Transporte", "Saúde", "Lazer", "Compras", "Educação", "Outros"].map(name => ({ name, kind: "expense" as const })),

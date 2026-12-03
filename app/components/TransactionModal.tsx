@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Trash2, X } from "lucide-react";
+import { Plus, Repeat, Trash2, X } from "lucide-react";
 import {
-  amountToInput, parseAmount, sortCategories, type Category, type Kind, type Transaction, type TransactionInput,
+  amountToInput, parseAmount, sortCategories,
+  type Category, type Kind, type RecurringInput, type RecurringRule, type Transaction, type TransactionInput,
 } from "@/lib/finance";
 import { StoreError } from "@/lib/store";
 
@@ -11,12 +12,19 @@ const NEW_CATEGORY = "__new__";
 const messageOf = (e: unknown) => (e instanceof StoreError ? e.message : "Não foi possível concluir agora. Tente novamente.");
 
 export default function TransactionModal({
-  editing, categories, defaultDate, onSave, onDelete, onCreateCategory, onClose,
+  editing, categories, defaultDate, onSave, onSaveRecurring, onDelete, onCreateCategory, onClose,
+  initialRepeat = false, rule = null, onOpenRecurring,
 }: {
   editing: Transaction | null;
   categories: Category[];
   defaultDate: string;
   onSave: (input: TransactionInput) => Promise<void>;
+  /** Salva como lançamento mensal (só para lançamentos novos). */
+  onSaveRecurring: (input: RecurringInput) => Promise<void>;
+  initialRepeat?: boolean;
+  /** Regra que gerou o lançamento em edição, se houver. */
+  rule?: RecurringRule | null;
+  onOpenRecurring?: () => void;
   onDelete: (t: Transaction) => Promise<void>;
   onCreateCategory: (name: string, kind: Kind) => Promise<Category>;
   onClose: () => void;
@@ -31,6 +39,8 @@ export default function TransactionModal({
   const [busy, setBusy] = useState<"" | "save" | "delete" | "category">("");
   // Criação rápida de categoria dentro do formulário.
   const [newCategory, setNewCategory] = useState<string | null>(null);
+  const [repeat, setRepeat] = useState(!editing && initialRepeat);
+  const repeatDay = Number(date.slice(8, 10)) || 1;
 
   const options = sortCategories(categories.filter(c => c.kind === kind));
 
@@ -69,6 +79,10 @@ export default function TransactionModal({
     setBusy("save");
     setError("");
     try {
+      if (!editing && repeat) {
+        await onSaveRecurring({ title: title.trim(), categoryId, amount: numeric, kind, day: repeatDay, startMonth: date.slice(0, 7) });
+        return;
+      }
       await onSave({ id: editing?.id, title: title.trim(), categoryId, date, amount: numeric, kind });
     } catch (err) {
       setError(messageOf(err));
@@ -134,22 +148,38 @@ export default function TransactionModal({
               </span>
             </label>
           )}
-          <label>Data
+          <label>{repeat ? "Primeira data" : "Data"}
             <input type="date" required value={date} onChange={e => setDate(e.target.value)} />
           </label>
         </div>
 
+        {!editing && (
+          <label className="repeat-toggle">
+            <input type="checkbox" checked={repeat} onChange={e => setRepeat(e.target.checked)} />
+            <span><b><Repeat size={13} /> Repetir todo mês</b>
+              <small>{repeat ? `Todo dia ${repeatDay}${repeatDay > 28 ? " (ou o último dia, em meses mais curtos)" : ""}. O PoupaBem lança sozinho a cada mês.` : "Para aluguel, salário, assinaturas..."}</small>
+            </span>
+          </label>
+        )}
+        {editing && rule && (
+          <p className="recurring-note"><Repeat size={13} />
+            <span>Lançado automaticamente: <b>{rule.title}</b>, todo dia {rule.day}. Alterar aqui muda só este mês.
+              {onOpenRecurring && <> <button type="button" className="link-button" onClick={onOpenRecurring}>Editar a recorrência</button></>}
+            </span>
+          </p>
+        )}
+
         {error && <p className="form-error" role="alert">{error}</p>}
 
         <button className="primary-button submit-button" type="submit" disabled={!!busy}>
-          {busy === "save" ? "Salvando..." : busy === "category" ? "Criando categoria..." : editing ? "Salvar alterações" : "Salvar movimentação"}
+          {busy === "save" ? "Salvando..." : busy === "category" ? "Criando categoria..." : editing ? "Salvar alterações" : repeat ? "Salvar recorrência" : "Salvar movimentação"}
         </button>
         {editing ? (
           <button type="button" className="danger-button" onClick={remove} disabled={!!busy}>
             <Trash2 size={15} /> {busy === "delete" ? "Excluindo..." : "Excluir lançamento"}
           </button>
         ) : (
-          <p className="form-note">Depois de salvar, toque no lançamento para editar ou excluir.</p>
+          !repeat && <p className="form-note">Depois de salvar, toque no lançamento para editar ou excluir.</p>
         )}
       </form>
     </div>

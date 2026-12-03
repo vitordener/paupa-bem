@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Check, Gauge, Pencil, Plus, Trash2, X } from "lucide-react";
-import { amountToInput, money, parseAmount, sortCategories, type Category, type CategoryPatch, type Kind, type Transaction } from "@/lib/finance";
+import { amountToInput, money, parseAmount, sortCategories, type Category, type CategoryPatch, type Kind, type RecurringRule, type Transaction } from "@/lib/finance";
 import { StoreError } from "@/lib/store";
 
 const messageOf = (e: unknown) => (e instanceof StoreError ? e.message : "Não foi possível concluir agora. Tente novamente.");
@@ -10,10 +10,11 @@ const plural = (n: number) => `${n} ${n === 1 ? "lançamento" : "lançamentos"}`
 
 /** Janela para criar, renomear e excluir categorias. */
 export default function CategoryManager({
-  categories, transactions, onCreate, onUpdate, onDelete, onClose, initialLimitFor = null,
+  categories, transactions, recurring = [], onCreate, onUpdate, onDelete, onClose, initialLimitFor = null,
 }: {
   categories: Category[];
   transactions: Transaction[];
+  recurring?: RecurringRule[];
   onCreate: (name: string, kind: Kind) => Promise<Category>;
   onUpdate: (id: string, patch: CategoryPatch) => Promise<void>;
   onDelete: (id: string, moveTo: string | null) => Promise<void>;
@@ -38,6 +39,13 @@ export default function CategoryManager({
   const list = sortCategories(categories.filter(c => c.kind === kind));
   const usage = new Map<string, number>();
   for (const t of transactions) usage.set(t.categoryId, (usage.get(t.categoryId) ?? 0) + 1);
+  const ruleUsage = new Map<string, number>();
+  for (const r of recurring) ruleUsage.set(r.categoryId, (ruleUsage.get(r.categoryId) ?? 0) + 1);
+  const describeUse = (id: string) => {
+    const n = usage.get(id) ?? 0, k = ruleUsage.get(id) ?? 0;
+    const parts = [n > 0 ? plural(n) : "", k > 0 ? `${k} ${k === 1 ? "recorrente" : "recorrentes"}` : ""].filter(Boolean);
+    return parts.length ? parts.join(" e ") : "";
+  };
 
   function reset() {
     setEditingId(null);
@@ -97,7 +105,7 @@ export default function CategoryManager({
   }
 
   async function confirmDelete(c: Category) {
-    const count = usage.get(c.id) ?? 0;
+    const count = (usage.get(c.id) ?? 0) + (ruleUsage.get(c.id) ?? 0);
     if (await run(() => onDelete(c.id, count > 0 ? moveTo : null))) setDeletingId(null);
   }
 
@@ -124,7 +132,7 @@ export default function CategoryManager({
 
         <ul className="cm-list">
           {list.map(c => {
-            const count = usage.get(c.id) ?? 0;
+            const count = (usage.get(c.id) ?? 0) + (ruleUsage.get(c.id) ?? 0);
             const isEditing = editingId === c.id;
             const isDeleting = deletingId === c.id;
             const isLimit = limitId === c.id;
@@ -139,7 +147,7 @@ export default function CategoryManager({
                   </form>
                 ) : (
                   <div className="cm-main">
-                    <div className="cm-info"><b>{c.name}</b><span>{count === 0 ? "Sem lançamentos" : plural(count)}{c.monthlyLimit !== null && <> · limite <b className="cm-limit">{money(c.monthlyLimit)}</b>/mês</>}</span></div>
+                    <div className="cm-info"><b>{c.name}</b><span>{count === 0 ? "Sem lançamentos" : describeUse(c.id)}{c.monthlyLimit !== null && <> · limite <b className="cm-limit">{money(c.monthlyLimit)}</b>/mês</>}</span></div>
                     {c.kind === "expense" && (
                       <button type="button" className={`icon-button${c.monthlyLimit !== null ? " cm-has-limit" : ""}`} aria-label={`Limite mensal de ${c.name}`}
                         title="Limite mensal" onClick={() => openLimit(c)}><Gauge size={15} /></button>
@@ -170,7 +178,7 @@ export default function CategoryManager({
                 {isDeleting && (
                   <div className="cm-confirm">
                     {count > 0 ? (
-                      <label>Mover {plural(count)} para
+                      <label>Mover {describeUse(c.id)} para
                         <select value={moveTo} onChange={e => setMoveTo(e.target.value)}>
                           {list.filter(o => o.id !== c.id).map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
                         </select>
