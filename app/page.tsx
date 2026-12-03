@@ -3,13 +3,13 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, FileText,
-  LayoutDashboard, LogOut, PiggyBank, Plus, Repeat, Search, Sparkles, Tags, TrendingUp, Wallet, X,
+  Landmark, LayoutDashboard, LogOut, PiggyBank, Plus, Repeat, Search, Sparkles, Tags, TrendingUp, Wallet, X,
 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import { authLinkError, hasSupabaseConfig, openedFromRecoveryLink, supabase } from "@/lib/supabase";
 import {
-  ALL, byDateDesc, currentMonth, greetingFor, money, monthLabel, monthName, shiftMonth, sumBy, todayLocal,
-  type Category, type CategoryPatch, type Goal, type GoalEntry, type GoalInput, type Kind, type Period, type RecurringInput, type RecurringPatch, type RecurringRule,
+  ALL, accountBalances, byDateDesc, currentMonth, greetingFor, money, monthLabel, monthName, shiftMonth, sumBy, todayLocal,
+  type Account, type AccountInput, type Category, type CategoryPatch, type Goal, type GoalEntry, type GoalInput, type Kind, type Period, type RecurringInput, type RecurringPatch, type RecurringRule,
   type Transaction, type TransactionInput,
 } from "@/lib/finance";
 import { localStore, supabaseStore, type Store } from "@/lib/store";
@@ -19,6 +19,8 @@ import CategoryBreakdown from "@/app/components/CategoryBreakdown";
 import CategoryManager from "@/app/components/CategoryManager";
 import RecurringManager from "@/app/components/RecurringManager";
 import UpcomingPanel from "@/app/components/UpcomingPanel";
+import AccountsPanel from "@/app/components/AccountsPanel";
+import AccountManager from "@/app/components/AccountManager";
 import GoalsPanel from "@/app/components/GoalsPanel";
 import GoalForm from "@/app/components/GoalForm";
 import GoalDetail from "@/app/components/GoalDetail";
@@ -32,6 +34,10 @@ export default function Home() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [recurring, setRecurring] = useState<RecurringRule[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  // Conta escolhida no painel de contas (filtra a lista).
+  const [accountFilter, setAccountFilter] = useState<string | null>(null);
+  const [accountManager, setAccountManager] = useState(false);
   const [goalEntries, setGoalEntries] = useState<GoalEntry[]>([]);
   // Metas: formulário (null = fechado; "new" = nova; ou a meta em edição) e meta aberta (guardar/retirar).
   const [goalForm, setGoalForm] = useState<null | "new" | Goal>(null);
@@ -88,6 +94,8 @@ export default function Home() {
     setRecurring([]);
     setGoals([]);
     setGoalEntries([]);
+    setAccounts([]);
+    setAccountFilter(null);
     setCategoryFilter(null);
     setLoaded(false);
     setLoadError("");
@@ -101,6 +109,7 @@ export default function Home() {
         setRecurring(data.recurring);
         setGoals(data.goals);
         setGoalEntries(data.goalEntries);
+        setAccounts(data.accounts);
       })
       .catch(() => { if (!cancelled) setLoadError("Não foi possível carregar seus dados. Recarregue a página para tentar de novo."); })
       .finally(() => { if (!cancelled) setLoaded(true); });
@@ -113,6 +122,18 @@ export default function Home() {
     for (const e of goalEntries) map.set(e.goalId, (map.get(e.goalId) ?? 0) + e.amount);
     return map;
   }, [goalEntries]);
+  const balances = useMemo(() => accountBalances(accounts, transactions), [accounts, transactions]);
+  const accountNames = useMemo(() => new Map(accounts.map(a => [a.id, a.name])), [accounts]);
+  const accountUsage = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const t of transactions) if (t.accountId) map.set(t.accountId, (map.get(t.accountId) ?? 0) + 1);
+    return map;
+  }, [transactions]);
+  const unassigned = transactions.filter(t => !t.accountId).length;
+  // Conta sugerida no formulário: a do filtro, senão a do último lançamento, senão a primeira.
+  const defaultAccountId = accountFilter
+    ?? transactions.find(t => t.accountId && accountNames.has(t.accountId))?.accountId
+    ?? accounts[0]?.id ?? null;
   const nameOf = (id: string) => categoryNames.get(id) ?? "Sem categoria";
 
   // Lançamentos do período escolhido (mês ou tudo).
@@ -136,11 +157,17 @@ export default function Home() {
   const term = search.trim().toLowerCase();
   const visible = inPeriod.filter(t =>
     (!categoryFilter || t.categoryId === categoryFilter) &&
+    (!accountFilter || t.accountId === accountFilter) &&
     `${t.title} ${nameOf(t.categoryId)}`.toLowerCase().includes(term));
   const listed = showAll ? visible : visible.slice(0, 8);
 
   function changePeriod(next: Period) {
     setPeriod(next);
+    setShowAll(false);
+  }
+
+  function changeAccountFilter(next: string | null) {
+    setAccountFilter(next);
     setShowAll(false);
   }
 
@@ -165,6 +192,7 @@ export default function Home() {
     setCategories(data.categories);
     setTransactions(data.transactions);
     setRecurring(data.recurring);
+    setAccounts(data.accounts);
   }
 
   async function saveRecurring(input: RecurringInput) {
@@ -241,6 +269,24 @@ export default function Home() {
     setGoalEntries(prev => prev.filter(e => e.id !== entry.id));
   }
 
+  async function createAccount(input: AccountInput) {
+    const created = await store.createAccount(input);
+    setAccounts(prev => [...prev, created]);
+  }
+
+  async function updateAccount(id: string, input: AccountInput) {
+    const updated = await store.updateAccount(id, input);
+    setAccounts(prev => prev.map(a => (a.id === id ? updated : a)));
+  }
+
+  async function deleteAccount(id: string) {
+    await store.deleteAccount(id);
+    setAccounts(prev => prev.filter(a => a.id !== id));
+    setTransactions(prev => prev.map(t => (t.accountId === id ? { ...t, accountId: null } : t)));
+    setRecurring(prev => prev.map(r => (r.accountId === id ? { ...r, accountId: null } : r)));
+    if (accountFilter === id) setAccountFilter(null);
+  }
+
   async function signOut() {
     if (supabase) await supabase.auth.signOut();
   }
@@ -263,10 +309,12 @@ export default function Home() {
   const openGoal = goals.find(g => g.id === openGoalId) ?? null;
   const initial = (userEmail[0] ?? "V").toUpperCase();
   const filterName = categoryFilter ? nameOf(categoryFilter) : "";
+  const accountFilterName = accountFilter ? accountNames.get(accountFilter) ?? "" : "";
   const emptyMessage = transactions.length === 0
     ? "Nenhuma movimentação ainda. Clique em “Nova movimentação” para começar."
     : term ? "Nenhuma movimentação encontrada."
     : categoryFilter ? `Nenhum lançamento de ${filterName} neste período.`
+    : accountFilter ? `Nenhum lançamento em ${accountFilterName} neste período.`
     : "Nenhuma movimentação neste mês.";
 
   return (
@@ -276,6 +324,7 @@ export default function Home() {
         <div className="workspace-label">MENU PRINCIPAL</div>
         <nav>
           <div className="nav-item active" aria-current="page"><LayoutDashboard size={18}/> Visão geral</div>
+          <button type="button" className="nav-item" onClick={() => setAccountManager(true)}><Landmark size={18}/> Contas</button>
           <button type="button" className="nav-item" onClick={() => setManager({ limitFor: null })}><Tags size={18}/> Categorias</button>
           <button type="button" className="nav-item" onClick={() => setRulesManager({ focusId: null })}><Repeat size={18}/> Recorrentes</button>
           <button type="button" className="nav-item" onClick={() => document.getElementById("metas")?.scrollIntoView({ behavior: "smooth", block: "start" })}><PiggyBank size={18}/> Metas</button>
@@ -320,10 +369,11 @@ export default function Home() {
           <div className="section-grid">
             <div className="panel transactions-panel">
               <div className="panel-heading">
-                <div><h2>Movimentações{categoryFilter && <> · {filterName}</>}</h2><p>{period === ALL ? "Todas as suas entradas e saídas." : `Entradas e saídas de ${monthLabel(period).toLowerCase()}.`}</p></div>
+                <div><h2>Movimentações{accountFilter && <> · {accountFilterName}</>}{categoryFilter && <> · {filterName}</>}</h2><p>{period === ALL ? "Todas as suas entradas e saídas." : `Entradas e saídas de ${monthLabel(period).toLowerCase()}.`}</p></div>
                 {visible.length > 8 && <button type="button" className="text-button" onClick={() => setShowAll(v => !v)}>{showAll ? "Ver menos" : `Ver todas (${visible.length})`}</button>}
               </div>
               <div className="table-tools">
+                {accountFilter && <button type="button" className="chip chip-active" onClick={() => changeAccountFilter(null)} aria-label={`Remover filtro ${accountFilterName}`}>{accountFilterName} <X size={12}/></button>}
                 {categoryFilter && <button type="button" className="chip chip-active" onClick={() => changeCategoryFilter(null)} aria-label={`Remover filtro ${filterName}`}>{filterName} <X size={12}/></button>}
                 <div className="search-box"><Search size={16}/><input placeholder="Buscar movimentação..." value={search} onChange={e => setSearch(e.target.value)}/></div>
               </div>
@@ -333,13 +383,14 @@ export default function Home() {
                   : listed.map(t => (
                     <button type="button" className="transaction-row" key={t.id} onClick={() => setForm(t)} title="Editar ou excluir">
                       <div className={`transaction-symbol ${t.kind}`}>{t.kind === "income" ? <ArrowDownLeft size={18}/> : <ArrowUpRight size={18}/>}</div>
-                      <div className="transaction-info"><b>{t.title}</b><span>{t.recurringId && <Repeat size={10} className="row-repeat" aria-label="Recorrente" />}{nameOf(t.categoryId)} · {new Date(`${t.date}T12:00:00`).toLocaleDateString("pt-BR")}</span></div>
+                      <div className="transaction-info"><b>{t.title}</b><span>{t.recurringId && <Repeat size={10} className="row-repeat" aria-label="Recorrente" />}{nameOf(t.categoryId)}{t.accountId && accountNames.has(t.accountId) && <> · {accountNames.get(t.accountId)}</>} · {new Date(`${t.date}T12:00:00`).toLocaleDateString("pt-BR")}</span></div>
                       <strong className={t.kind === "income" ? "amount-in" : "amount-out"}>{t.kind === "income" ? "+" : "−"} {money(t.amount)}</strong>
                     </button>
                   ))}
               </div>
             </div>
             <div className="side-stack">
+            {loaded && !loadError && <AccountsPanel accounts={accounts} balances={balances} unassigned={accounts.length ? unassigned : 0} selected={accountFilter} onSelect={changeAccountFilter} onManage={() => setAccountManager(true)} />}
             {loaded && !loadError && <GoalsPanel goals={goals} savedBy={savedBy} month={currentMonth()} onOpen={g => setOpenGoalId(g.id)} onCreate={() => setGoalForm("new")} />}
             {now && <UpcomingPanel rules={recurring} names={categoryNames} today={todayLocal()} onManage={() => setRulesManager({ focusId: null })} />}
             <BudgetPanel
@@ -376,6 +427,8 @@ export default function Home() {
           rule={typeof form === "string" || !form.recurringId ? null : recurring.find(r => r.id === form.recurringId) ?? null}
           onOpenRecurring={() => { if (typeof form !== "string" && form.recurringId) { setRulesManager({ focusId: form.recurringId }); setForm(null); } }}
           onSaveRecurring={saveRecurring}
+          accounts={accounts}
+          defaultAccountId={defaultAccountId}
           categories={categories}
           defaultDate={newTransactionDate}
           onSave={saveTransaction}
@@ -417,10 +470,22 @@ export default function Home() {
           onClose={() => setGoalForm(null)}
         />
       )}
+      {accountManager && (
+        <AccountManager
+          accounts={accounts}
+          balances={balances}
+          usage={accountUsage}
+          onCreate={createAccount}
+          onUpdate={updateAccount}
+          onDelete={deleteAccount}
+          onClose={() => setAccountManager(false)}
+        />
+      )}
       {rulesManager && (
         <RecurringManager
           rules={recurring}
           categories={categories}
+          accounts={accounts}
           focusId={rulesManager.focusId}
           onUpdate={updateRecurring}
           onDelete={deleteRecurring}
