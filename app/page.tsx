@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Download, FileText, SlidersHorizontal, Home as HomeIcon, Paperclip,
+  ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Download, FileText, SlidersHorizontal, Home as HomeIcon, Paperclip, Bell,
   Landmark, LayoutDashboard, LogOut, PiggyBank, Plus, Repeat, Search, Sparkles, Tags, TrendingUp, Wallet, X,
 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
@@ -23,6 +23,7 @@ import AccountsPanel from "@/app/components/AccountsPanel";
 import AccountManager from "@/app/components/AccountManager";
 import { buildCsv, csvFilename, downloadCsv, type CsvRow } from "@/lib/csv";
 import ListFiltersPanel from "@/app/components/ListFiltersPanel";
+import NotificationsModal from "@/app/components/NotificationsModal";
 import ThemeToggle from "@/app/components/ThemeToggle";
 import InstallPrompt from "@/app/components/InstallPrompt";
 import EvolutionChart from "@/app/components/EvolutionChart";
@@ -59,6 +60,7 @@ export default function Home() {
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [search, setSearch] = useState("");
+  const [notifications, setNotifications] = useState(false);
   const [filters, setFilters] = useState<ListFilters>(NO_FILTERS);
   const [showFilters, setShowFilters] = useState(false);
   const [showAll, setShowAll] = useState(false);
@@ -86,6 +88,16 @@ export default function Home() {
     setNow(new Date());
     const timer = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(timer);
+  }, []);
+
+  // Ao tocar na notificação do resumo, o app abre em /?mes=AAAA-MM: mostra esse mês.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const month = url.searchParams.get("mes");
+    if (!month) return;
+    if (/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) setPeriod(month);
+    url.searchParams.delete("mes");
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
   }, []);
 
   // Acompanha login/logout.
@@ -456,7 +468,7 @@ export default function Home() {
       <section className="main-area">
         <header className="topbar">
           <div className="breadcrumb"><b>Visão geral</b></div>
-          <div className="top-actions"><ThemeToggle /><div className="top-avatar" title={userEmail}>{initial}</div>{supabase && <button type="button" className="icon-button mobile-only" aria-label="Sair" onClick={signOut}><LogOut size={17}/></button>}</div>
+          <div className="top-actions"><button type="button" className="icon-button" aria-label="Notificações do resumo mensal" title="Resumo do mês no celular" onClick={() => setNotifications(true)}><Bell size={17}/></button><ThemeToggle /><div className="top-avatar" title={userEmail}>{initial}</div>{supabase && <button type="button" className="icon-button mobile-only" aria-label="Sair" onClick={signOut}><LogOut size={17}/></button>}</div>
         </header>
         <div className="content">
           <div className="welcome-row"><div><div className="eyebrow">{weekdayLine}</div><h1>{greeting}! 👋</h1><p>Aqui está o resumo da sua vida financeira.</p></div><button className="primary-button" onClick={() => setForm("new")} disabled={!loaded || !!loadError}><Plus size={18}/> Nova movimentação</button></div>
@@ -586,6 +598,7 @@ export default function Home() {
         <button type="button" onClick={() => setManager({ limitFor: null })}><Tags size={20}/><span>Categorias</span></button>
       </nav>
 
+      {notifications && <NotificationsModal supabase={supabase} onClose={() => setNotifications(false)} />}
       {form && (
         <TransactionModal
           key={typeof form === "string" ? form : form.id}

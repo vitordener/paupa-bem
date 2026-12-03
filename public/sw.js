@@ -2,7 +2,8 @@
 // - Arquivos estáticos do Next (com hash no nome): guarda no cache e reaproveita.
 // - Páginas: sempre busca na rede; sem internet, mostra a página offline.
 // - Dados (Supabase, outro domínio): não passam por aqui.
-const VERSION = "v1";
+// - Notificações: mostra o resumo do mês e, ao tocar, abre o app no mês certo.
+const VERSION = "v2";
 const STATIC = `poupabem-static-${VERSION}`;
 const OFFLINE_URL = "/offline.html";
 
@@ -39,4 +40,31 @@ self.addEventListener("fetch", event => {
       }),
     );
   }
+});
+
+self.addEventListener("push", event => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data && event.data.text() }; }
+  event.waitUntil(self.registration.showNotification(data.title || "PoupaBem", {
+    body: data.body || "",
+    icon: "/icon-192.png",
+    badge: "/icon-192.png",
+    tag: "poupabem-resumo",
+    data: { url: data.url || "/" },
+  }));
+});
+
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || "/", self.location.origin).href;
+  event.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const c of all) {
+      if (new URL(c.url).origin === self.location.origin && "navigate" in c) {
+        await c.focus();
+        return c.navigate(target);
+      }
+    }
+    return self.clients.openWindow(target);
+  })());
 });

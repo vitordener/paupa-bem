@@ -737,4 +737,20 @@ html[data-theme="dark"] .receipt-viewer {
 html[data-theme="dark"] .row-receipt {
     color: #94a29c
 }
+html[data-theme="dark"] .nt-lead {
+    color: #b0c0b6
+}
+html[data-theme="dark"] .nt-example {
+    border: 1px solid var(--line);
+    background: #202121
+}
+html[data-theme="dark"] .nt-example small {
+    color: #94a29c
+}
+html[data-theme="dark"] .nt-status {
+    color: #94a29c
+}
+html[data-theme="dark"] .nt-status.on {
+    color: var(--green)
+}
 html[data-theme="dark"]{--bg:#121413}
