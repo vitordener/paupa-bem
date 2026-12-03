@@ -968,4 +968,21 @@ html[data-theme="dark"] .nt-saved {
 html[data-theme="dark"] .nt-examples summary {
     color: var(--green)
 }
+html[data-theme="dark"] .search-clear {
+    color: #757f79
+}
+html[data-theme="dark"] .search-clear:hover {
+    color: #b0c0b6;
+    background: #252726
+}
+html[data-theme="dark"] .search-help {
+    color: #94a29c
+}
+html[data-theme="dark"] .search-help b {
+    color: #b0c0b6
+}
+html[data-theme="dark"] .search-tag {
+    background: #222925;
+    color: var(--green-dark)
+}
 html[data-theme="dark"]{--bg:#121413}

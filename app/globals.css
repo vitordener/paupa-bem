@@ -379,3 +379,6 @@ button.transaction-row:hover{background:#f6faf7}button.transaction-row:focus-vis
 .nt-saved{min-height:16px;margin:4px 0 8px;font-size:11px;color:var(--green);text-align:right}
 .nt-examples{margin:0 0 16px}.nt-examples summary{cursor:pointer;font-size:11px;font-weight:700;color:var(--green);margin-bottom:10px}
 .nt-examples .nt-example{margin-bottom:8px}.nt-examples .nt-example+.nt-example{margin-top:0}
+.search-clear{border:0;background:transparent;color:#9aa49e;padding:4px;display:grid;place-items:center;border-radius:6px;flex-shrink:0}.search-clear:hover{color:#536158;background:#f2f5f3}
+.search-help{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 8px;font-size:11px;line-height:1.5;color:#7c8983}.search-help b{color:#536158;font-weight:700}
+.search-tag{background:#edf7f1;color:var(--green-dark);border-radius:999px;padding:3px 9px;font-weight:700;font-size:10px}

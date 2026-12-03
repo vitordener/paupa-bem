@@ -35,6 +35,7 @@ import GoalsPanel from "@/app/components/GoalsPanel";
 import GoalForm from "@/app/components/GoalForm";
 import GoalDetail from "@/app/components/GoalDetail";
 import TransactionModal from "@/app/components/TransactionModal";
+import { matchSearch, parseSearch } from "@/lib/search";
 
 type ListItem = { type: "tx"; t: Transaction } | { type: "tr"; tr: Transfer };
 const itemDate = (item: ListItem) => (item.type === "tx" ? item.t.date : item.tr.date);
@@ -63,6 +64,7 @@ export default function Home() {
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [search, setSearch] = useState("");
+  const [searchFocus, setSearchFocus] = useState(false);
   const [notifications, setNotifications] = useState(false);
   const [importing, setImporting] = useState(false);
   const [report, setReport] = useState(false);
@@ -197,14 +199,18 @@ export default function Home() {
     () => (previousMonth ? transactions.filter(t => t.date.startsWith(previousMonth)) : null),
     [transactions, previousMonth],
   );
-  const term = search.trim().toLowerCase();
+  const term = search.trim();
+  const parsedSearch = useMemo(() => parseSearch(search), [search]);
   const accountLabel = (id: string | null) => (id ? accountNames.get(id) ?? "Conta excluída" : "Conta excluída");
   const visibleTx: ListItem[] = inPeriod
     .filter(t =>
       (!categoryFilter || t.categoryId === categoryFilter) &&
       (!accountFilter || t.accountId === accountFilter) &&
       matchesFilters(t.kind, t.amount, t.date, filters) &&
-      `${t.title} ${nameOf(t.categoryId)}`.toLowerCase().includes(term))
+      matchSearch(parsedSearch, {
+        text: `${t.title} ${nameOf(t.categoryId)} ${t.accountId ? accountLabel(t.accountId) : ""} ${t.installment ? `parcela ${t.installment.number}/${t.installment.total}` : ""}`,
+        kind: t.kind, amount: t.amount, date: t.date,
+      }))
     .map(t => ({ type: "tx", t }));
   // Transferências não têm categoria: somem quando há filtro de categoria.
   const visibleTr: ListItem[] = categoryFilter ? [] : transfers
@@ -212,7 +218,10 @@ export default function Home() {
       (period === ALL || tr.date.startsWith(period)) &&
       (!accountFilter || tr.fromId === accountFilter || tr.toId === accountFilter) &&
       matchesFilters("transfer", tr.amount, tr.date, filters) &&
-      `transferência ${tr.note ?? ""} ${accountLabel(tr.fromId)} ${accountLabel(tr.toId)}`.toLowerCase().includes(term))
+      matchSearch(parsedSearch, {
+        text: `transferência ${tr.note ?? ""} ${accountLabel(tr.fromId)} ${accountLabel(tr.toId)}`,
+        kind: "transfer", amount: tr.amount, date: tr.date,
+      }))
     .map(tr => ({ type: "tr", tr }));
   const visible = [...visibleTx, ...visibleTr].sort((a, b) => itemDate(b).localeCompare(itemDate(a)));
   const listed = showAll ? visible : visible.slice(0, 8);
@@ -550,7 +559,7 @@ export default function Home() {
               <div className="table-tools">
                 {accountFilter && <button type="button" className="chip chip-active" onClick={() => changeAccountFilter(null)} aria-label={`Remover filtro ${accountFilterName}`}>{accountFilterName} <X size={12}/></button>}
                 {categoryFilter && <button type="button" className="chip chip-active" onClick={() => changeCategoryFilter(null)} aria-label={`Remover filtro ${filterName}`}>{filterName} <X size={12}/></button>}
-                <div className="search-box"><Search size={16}/><input placeholder="Buscar movimentação..." value={search} onChange={e => setSearch(e.target.value)}/></div>
+                <div className="search-box"><Search size={16}/><input placeholder="Buscar: nome, categoria, conta, > 100, 15/11..." aria-label="Buscar movimentação" aria-describedby="search-help" value={search} onFocus={() => setSearchFocus(true)} onBlur={() => setSearchFocus(false)} onChange={e => { setSearch(e.target.value); setShowAll(false); }}/>{search && <button type="button" className="search-clear" aria-label="Limpar busca" onClick={() => setSearch("")}><X size={14}/></button>}</div>
                 <button type="button" className={`chip${filterCount > 0 ? " chip-active" : ""}`} aria-expanded={showFilters} onClick={() => setShowFilters(v => !v)}
                   aria-label={filterCount > 0 ? `Filtros (${filterCount} ${filterCount === 1 ? "ativo" : "ativos"})` : "Filtros"}>
                   <SlidersHorizontal size={12}/> Filtros{filterCount > 0 && <span className="chip-count" aria-hidden="true">{filterCount}</span>}
@@ -560,6 +569,11 @@ export default function Home() {
                 <button type="button" className="chip" onClick={exportCsv} disabled={!loaded || visible.length === 0}
                   title="Baixar a lista em planilha (abre no Excel)" aria-label={`Exportar ${visible.length} ${visible.length === 1 ? "movimentação" : "movimentações"} em CSV`}><Download size={12}/> CSV</button>
               </div>
+              {parsedSearch.labels.length > 0 ? (
+                <p id="search-help" className="search-help" aria-live="polite"><span>Buscando:</span>{parsedSearch.labels.map(l => <span key={l} className="search-tag">{l}</span>)}</p>
+              ) : searchFocus && !search ? (
+                <p id="search-help" className="search-help">Dica: busque por nome, categoria ou conta, ou use <b>&gt; 100</b>, <b>100-200</b>, <b>15/11</b>, <b>novembro</b> ou <b>saídas</b>.</p>
+              ) : null}
               {showFilters && <ListFiltersPanel value={filters} onChange={changeFilters}
                 minDate={period === ALL ? undefined : `${period}-01`} maxDate={period === ALL ? undefined : monthEnd(period)} />}
               {loaded && listFiltered && visible.length > 0 && (
