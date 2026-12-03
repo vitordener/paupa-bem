@@ -416,3 +416,6 @@ button.transaction-row:hover{background:#f6faf7}button.transaction-row:focus-vis
 @keyframes undo-bar{from{transform:scaleX(1)}to{transform:scaleX(0)}}
 @media(max-width:760px){.undo-toast{bottom:calc(84px + env(safe-area-inset-bottom))}}
 @media(prefers-reduced-motion:reduce){.undo-toast{animation:none}.undo-bar{display:none}}
+.saved-chip .saved-chip-edit{padding:5px 2px 5px 2px}.saved-chip .saved-chip-edit:hover{color:var(--green)}
+.saved-rename{border-color:#78b99a;box-shadow:0 0 0 3px #16845a14}
+.saved-rename input{border:0;outline:0;background:transparent;font:inherit;font-size:11px;color:var(--ink);padding:5px 10px;max-width:200px}

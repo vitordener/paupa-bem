@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarRange, ChevronLeft, ChevronRight, Download, FileText, SlidersHorizontal, Home as HomeIcon, Paperclip, Bell, FileUp,
-  Landmark, LayoutDashboard, LogOut, PiggyBank, Plus, Repeat, Search, Sparkles, Split, Star, Tags, TrendingUp, Wallet, X,
+  Landmark, LayoutDashboard, LogOut, Pencil, PiggyBank, Plus, Repeat, Search, Sparkles, Split, Star, Tags, TrendingUp, Wallet, X,
 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import { authLinkError, hasSupabaseConfig, openedFromRecoveryLink, supabase } from "@/lib/supabase";
@@ -12,7 +12,7 @@ import {
   type Account, type AccountInput, type Category, type CategoryPatch, type Goal, type GoalEntry, type GoalInput, type Kind, type ListFilters, type Period, type RecurringInput, type RecurringPatch, type RecurringRule,
   type SplitInput, type Transaction, type TransactionInput, type Transfer, type TransferInput,
 } from "@/lib/finance";
-import { cleanSearch, localStore, MAX_SAVED_SEARCHES, StoreError, supabaseStore, type SavedSearch, type Store } from "@/lib/store";
+import { cleanSearch, localStore, MAX_SAVED_SEARCHES, MAX_SEARCH_NAME, StoreError, supabaseStore, type SavedSearch, type Store } from "@/lib/store";
 import AuthScreen, { NewPasswordScreen } from "@/app/components/AuthScreen";
 import BudgetPanel from "@/app/components/BudgetPanel";
 import CategoryBreakdown from "@/app/components/CategoryBreakdown";
@@ -71,6 +71,9 @@ export default function Home() {
   const [report, setReport] = useState(false);
   const [importRules, setImportRules] = useState<ImportRule[]>([]);
   const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
+  // Atalho sendo renomeado (o campo aparece no lugar do botão).
+  const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null);
+  const renameBusy = useRef(false);
   // Última exclusão, que ainda dá para desfazer.
   const [undo, setUndo] = useState<{ key: number; message: string; items: Transaction[] } | null>(null);
   const undoRef = useRef(undo);
@@ -381,6 +384,29 @@ export default function Home() {
     }
   }
 
+  async function finishRename(save: boolean) {
+    const current = renaming;
+    if (!current || renameBusy.current) return;
+    const item = savedSearches.find(x => x.id === current.id);
+    // Nome igual à própria busca não precisa ser guardado.
+    const next = cleanSearch(current.value) === item?.query ? "" : current.value;
+    if (!save || !item || (cleanSearch(next).slice(0, MAX_SEARCH_NAME).trim() || null) === item.name) {
+      setRenaming(null);
+      return;
+    }
+    renameBusy.current = true;
+    setSearchError("");
+    try {
+      const renamed = await store.renameSearch(item.id, next);
+      setSavedSearches(prev => prev.map(x => (x.id === renamed.id ? renamed : x)));
+      setRenaming(null);
+    } catch (e) {
+      setSearchError(e instanceof StoreError ? e.message : "Não foi possível renomear agora.");
+    } finally {
+      renameBusy.current = false;
+    }
+  }
+
   async function deleteImportRule(id: string) {
     await store.deleteImportRule(id);
     setImportRules(prev => prev.filter(r => r.id !== id));
@@ -653,11 +679,23 @@ export default function Home() {
               </div>
               {(savedSearches.length > 0 || currentSearch) && (
                 <div className="saved-searches" role="group" aria-label="Buscas salvas">
-                  {savedSearches.map(x => (
+                  {savedSearches.map(x => renaming?.id === x.id ? (
+                    <form key={x.id} className="saved-chip saved-rename" onSubmit={e => { e.preventDefault(); finishRename(true); }}>
+                      <input autoFocus aria-label={`Nome do atalho ${x.query}`} value={renaming.value} maxLength={MAX_SEARCH_NAME} placeholder={x.query}
+                        size={Math.max(8, Math.min(renaming.value.length || x.query.length, 22))}
+                        onChange={e => setRenaming({ id: x.id, value: e.target.value })}
+                        onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); setRenaming(null); } }}
+                        onBlur={() => finishRename(true)} />
+                    </form>
+                  ) : (
                     <span key={x.id} className={`saved-chip${x.query === currentSearch ? " active" : ""}`}>
-                      <button type="button" aria-pressed={x.query === currentSearch}
-                        onClick={() => { setSearch(x.query === currentSearch ? "" : x.query); setShowAll(false); setSearchError(""); }}>{x.query}</button>
-                      <button type="button" className="saved-chip-x" aria-label={`Apagar a busca salva ${x.query}`} onClick={() => deleteSavedSearch(x)}><X size={11}/></button>
+                      <button type="button" aria-pressed={x.query === currentSearch} title={x.name ? `Busca: ${x.query}` : undefined}
+                        onClick={() => { setSearch(x.query === currentSearch ? "" : x.query); setShowAll(false); setSearchError(""); }}>{x.name ?? x.query}</button>
+                      {x.query === currentSearch && (
+                        <button type="button" className="saved-chip-x saved-chip-edit" aria-label={`Renomear o atalho ${x.name ?? x.query}`} title="Dar um nome"
+                          onClick={() => { setSearchError(""); setRenaming({ id: x.id, value: x.name ?? x.query }); }}><Pencil size={11}/></button>
+                      )}
+                      <button type="button" className="saved-chip-x" aria-label={`Apagar a busca salva ${x.name ?? x.query}`} onClick={() => deleteSavedSearch(x)}><X size={11}/></button>
                     </span>
                   ))}
                   {currentSearch && !savedCurrent && (

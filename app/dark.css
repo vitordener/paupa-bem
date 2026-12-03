@@ -1052,4 +1052,13 @@ html[data-theme="dark"] .undo-close:hover {
 html[data-theme="dark"] .undo-bar {
     background: #005a35
 }
+html[data-theme="dark"] .saved-chip .saved-chip-edit:hover {
+    color: var(--green)
+}
+html[data-theme="dark"] .saved-rename {
+    border-color: #408164
+}
+html[data-theme="dark"] .saved-rename input {
+    color: var(--ink)
+}
 html[data-theme="dark"]{--bg:#121413}

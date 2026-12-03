@@ -61,10 +61,14 @@ export interface Store {
   /** Guarda uma busca como atalho (se já existir, devolve a mesma). */
   saveSearch(query: string): Promise<SavedSearch>;
   deleteSearch(id: string): Promise<void>;
+  /** Nome curto do atalho; vazio volta a mostrar a própria busca. */
+  renameSearch(id: string, name: string): Promise<SavedSearch>;
 }
 
 /** Busca salva como atalho acima da lista. */
-export type SavedSearch = { id: string; query: string };
+export type SavedSearch = { id: string; query: string; name: string | null };
+export const MAX_SEARCH_NAME = 30;
+const cleanSearchName = (n: string) => n.trim().replace(/\s+/g, " ").slice(0, MAX_SEARCH_NAME).trim() || null;
 export const MAX_SAVED_SEARCHES = 12;
 /** Texto da busca como é guardado: sem espaços nas pontas nem repetidos, até 80 letras. */
 export const cleanSearch = (q: string) => q.trim().replace(/\s+/g, " ").slice(0, 80).trim();
@@ -217,7 +221,7 @@ export function supabaseStore(supabase: SupabaseClient): Store {
         .order("created_at").returns<ImportRuleRow[]>();
       if (importRuleError || !importRules) fail(importRuleError);
 
-      const { data: searches, error: searchError } = await supabase.from("saved_searches").select("id, query")
+      const { data: searches, error: searchError } = await supabase.from("saved_searches").select("id, query, name")
         .order("created_at").returns<SavedSearch[]>();
       if (searchError || !searches) fail(searchError);
 
@@ -448,9 +452,9 @@ export function supabaseStore(supabase: SupabaseClient): Store {
     },
     async saveSearch(raw) {
       const query = cleanSearch(raw);
-      const { data, error } = await supabase.from("saved_searches").insert({ query }).select("id, query").single<SavedSearch>();
+      const { data, error } = await supabase.from("saved_searches").insert({ query }).select("id, query, name").single<SavedSearch>();
       if (error?.code === "23505") {
-        const { data: same, error: again } = await supabase.from("saved_searches").select("id, query").eq("query", query).single<SavedSearch>();
+        const { data: same, error: again } = await supabase.from("saved_searches").select("id, query, name").eq("query", query).single<SavedSearch>();
         if (again || !same) fail(again);
         return same;
       }
@@ -462,6 +466,14 @@ export function supabaseStore(supabase: SupabaseClient): Store {
     async deleteSearch(id) {
       const { error } = await supabase.from("saved_searches").delete().eq("id", id);
       if (error) fail(error);
+    },
+
+    async renameSearch(id, raw) {
+      const { data, error } = await supabase.from("saved_searches").update({ name: cleanSearchName(raw) }).eq("id", id)
+        .select("id, query, name").single<SavedSearch>();
+      if (error?.code === "PGRST116") throw new StoreError("Essa busca salva não existe mais. Recarregue a página.");
+      if (error || !data) fail(error);
+      return data;
     },
 
     async saveImportRule(input) {
@@ -526,7 +538,7 @@ export function localStore(): Store {
     data.accounts = (data.accounts ?? []).map(a => ({ ...a, kind: a.kind ?? "account", closingDay: a.closingDay ?? null, dueDay: a.dueDay ?? null }));
     data.transfers ??= [];
     data.importRules ??= [];
-    data.savedSearches ??= [];
+    data.savedSearches = (data.savedSearches ?? []).map(x => ({ ...x, name: x.name ?? null }));
     data.recurring = data.recurring.map(r => ({ ...r, accountId: r.accountId ?? null }));
     data.transactions = data.transactions.map(t => ({ ...t, recurringId: t.recurringId ?? null, accountId: t.accountId ?? null, installment: t.installment ?? null, receipt: t.receipt ?? null }));
     return data;
@@ -816,7 +828,7 @@ export function localStore(): Store {
       const same = d.savedSearches.find(x => x.query === query);
       if (same) return { ...same };
       if (d.savedSearches.length >= MAX_SAVED_SEARCHES) throw new StoreError(TOO_MANY_SEARCHES);
-      const created = { id: crypto.randomUUID(), query };
+      const created: SavedSearch = { id: crypto.randomUUID(), query, name: null };
       d.savedSearches.push(created);
       write();
       return { ...created };
@@ -825,6 +837,14 @@ export function localStore(): Store {
       const d = read();
       d.savedSearches = d.savedSearches.filter(x => x.id !== id);
       write();
+    },
+    async renameSearch(id, raw) {
+      const d = read();
+      const item = d.savedSearches.find(x => x.id === id);
+      if (!item) throw new StoreError("Essa busca salva não existe mais. Recarregue a página.");
+      item.name = cleanSearchName(raw);
+      write();
+      return { ...item };
     },
   };
 }
