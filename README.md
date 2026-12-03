@@ -41,6 +41,7 @@ No Render, as mesmas duas variáveis ficam em Environment. Como começam com `NE
 - `app/page.tsx`: dashboard e cadastro de movimentações
 - `app/globals.css`: identidade visual responsiva
 - `app/components/AuthScreen.tsx`: tela de login, cadastro e recuperação de senha
+- `app/components/BudgetPanel.tsx`: orçamento do mês (limite por categoria)
 - `app/components/CategoryBreakdown.tsx`: gastos por categoria do período
 - `app/components/CategoryManager.tsx`: criar, renomear e excluir categorias
 - `app/components/TransactionModal.tsx`: formulário de lançamento

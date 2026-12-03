@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
-import { sortCategories, type Category, type Kind, type Transaction } from "@/lib/finance";
+import { Check, Gauge, Pencil, Plus, Trash2, X } from "lucide-react";
+import { amountToInput, money, parseAmount, sortCategories, type Category, type CategoryPatch, type Kind, type Transaction } from "@/lib/finance";
 import { StoreError } from "@/lib/store";
 
 const messageOf = (e: unknown) => (e instanceof StoreError ? e.message : "Não foi possível concluir agora. Tente novamente.");
@@ -10,20 +10,27 @@ const plural = (n: number) => `${n} ${n === 1 ? "lançamento" : "lançamentos"}`
 
 /** Janela para criar, renomear e excluir categorias. */
 export default function CategoryManager({
-  categories, transactions, onCreate, onRename, onDelete, onClose,
+  categories, transactions, onCreate, onUpdate, onDelete, onClose, initialLimitFor = null,
 }: {
   categories: Category[];
   transactions: Transaction[];
   onCreate: (name: string, kind: Kind) => Promise<Category>;
-  onRename: (id: string, name: string) => Promise<void>;
+  onUpdate: (id: string, patch: CategoryPatch) => Promise<void>;
   onDelete: (id: string, moveTo: string | null) => Promise<void>;
   onClose: () => void;
+  /** Abre já editando o limite desta categoria (atalho vindo do painel de orçamento). */
+  initialLimitFor?: string | null;
 }) {
   const [kind, setKind] = useState<Kind>("expense");
   const [newName, setNewName] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [limitId, setLimitId] = useState<string | null>(initialLimitFor);
+  const [limitValue, setLimitValue] = useState(() => {
+    const c = categories.find(x => x.id === initialLimitFor);
+    return c?.monthlyLimit ? amountToInput(c.monthlyLimit) : "";
+  });
   const [moveTo, setMoveTo] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -35,7 +42,23 @@ export default function CategoryManager({
   function reset() {
     setEditingId(null);
     setDeletingId(null);
+    setLimitId(null);
     setError("");
+  }
+
+  function openLimit(c: Category) {
+    reset();
+    setLimitId(c.id);
+    setLimitValue(c.monthlyLimit ? amountToInput(c.monthlyLimit) : "");
+  }
+
+  async function saveLimit(id: string, remove = false) {
+    let value: number | null = null;
+    if (!remove && limitValue.trim()) {
+      value = parseAmount(limitValue);
+      if (value === null) { setError("Informe um limite válido maior que zero. Ex.: 800,00"); return; }
+    }
+    if (await run(() => onUpdate(id, { monthlyLimit: value }))) setLimitId(null);
   }
 
   async function run(action: () => Promise<void>) {
@@ -60,7 +83,7 @@ export default function CategoryManager({
 
   async function saveRename(id: string) {
     if (!editName.trim()) { setError("O nome não pode ficar vazio."); return; }
-    if (await run(() => onRename(id, editName))) setEditingId(null);
+    if (await run(() => onUpdate(id, { name: editName }))) setEditingId(null);
   }
 
   function askDelete(c: Category) {
@@ -104,8 +127,9 @@ export default function CategoryManager({
             const count = usage.get(c.id) ?? 0;
             const isEditing = editingId === c.id;
             const isDeleting = deletingId === c.id;
+            const isLimit = limitId === c.id;
             return (
-              <li key={c.id} className={`cm-row${isDeleting ? " deleting" : ""}`}>
+              <li key={c.id} className={`cm-row${isDeleting ? " deleting" : ""}${isLimit ? " limiting" : ""}`}>
                 {isEditing ? (
                   <form className="inline-create cm-edit" onSubmit={e => { e.preventDefault(); saveRename(c.id); }}>
                     <input autoFocus maxLength={40} value={editName} onChange={e => setEditName(e.target.value)} aria-label={`Novo nome para ${c.name}`}
@@ -115,11 +139,32 @@ export default function CategoryManager({
                   </form>
                 ) : (
                   <div className="cm-main">
-                    <div className="cm-info"><b>{c.name}</b><span>{count === 0 ? "Sem lançamentos" : plural(count)}</span></div>
+                    <div className="cm-info"><b>{c.name}</b><span>{count === 0 ? "Sem lançamentos" : plural(count)}{c.monthlyLimit !== null && <> · limite <b className="cm-limit">{money(c.monthlyLimit)}</b>/mês</>}</span></div>
+                    {c.kind === "expense" && (
+                      <button type="button" className={`icon-button${c.monthlyLimit !== null ? " cm-has-limit" : ""}`} aria-label={`Limite mensal de ${c.name}`}
+                        title="Limite mensal" onClick={() => openLimit(c)}><Gauge size={15} /></button>
+                    )}
                     <button type="button" className="icon-button" aria-label={`Renomear ${c.name}`}
                       onClick={() => { reset(); setEditingId(c.id); setEditName(c.name); }}><Pencil size={15} /></button>
                     <button type="button" className="icon-button cm-delete" aria-label={`Excluir ${c.name}`} onClick={() => askDelete(c)}><Trash2 size={15} /></button>
                   </div>
+                )}
+
+                {isLimit && (
+                  <form className="cm-confirm" onSubmit={e => { e.preventDefault(); saveLimit(c.id); }}>
+                    <label>Limite de gastos por mês em {c.name}
+                      <span className="inline-create">
+                        <input autoFocus inputMode="decimal" value={limitValue} onChange={e => setLimitValue(e.target.value)} placeholder="Ex.: 800,00"
+                          aria-label={`Limite mensal de ${c.name} em reais`}
+                          onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); setLimitId(null); } }} />
+                      </span>
+                    </label>
+                    <div className="cm-confirm-actions">
+                      {c.monthlyLimit !== null && <button type="button" className="text-button cm-remove-limit" onClick={() => saveLimit(c.id, true)} disabled={busy}>Remover limite</button>}
+                      <button type="button" className="text-button" onClick={() => setLimitId(null)} disabled={busy}>Cancelar</button>
+                      <button type="submit" className="primary-button" disabled={busy}><Check size={14} /> Salvar limite</button>
+                    </div>
+                  </form>
                 )}
 
                 {isDeleting && (

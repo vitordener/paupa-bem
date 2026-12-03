@@ -2,17 +2,18 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowDownLeft, ArrowUpRight, Bell, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, CreditCard, FileText,
-  LayoutDashboard, LogOut, Plus, Search, Sparkles, Tags, Target, TrendingUp, Wallet, X,
+  ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, FileText,
+  LayoutDashboard, LogOut, Plus, Search, Sparkles, Tags, TrendingUp, Wallet, X,
 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import { authLinkError, hasSupabaseConfig, openedFromRecoveryLink, supabase } from "@/lib/supabase";
 import {
   ALL, byDateDesc, currentMonth, greetingFor, money, monthLabel, monthName, shiftMonth, sumBy, todayLocal,
-  type Category, type Kind, type Period, type Transaction, type TransactionInput,
+  type Category, type CategoryPatch, type Kind, type Period, type Transaction, type TransactionInput,
 } from "@/lib/finance";
 import { localStore, supabaseStore, type Store } from "@/lib/store";
 import AuthScreen, { NewPasswordScreen } from "@/app/components/AuthScreen";
+import BudgetPanel from "@/app/components/BudgetPanel";
 import CategoryBreakdown from "@/app/components/CategoryBreakdown";
 import CategoryManager from "@/app/components/CategoryManager";
 import TransactionModal from "@/app/components/TransactionModal";
@@ -32,7 +33,8 @@ export default function Home() {
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
   // Formulário de lançamento: null = fechado; "new" = novo; ou o lançamento em edição.
   const [form, setForm] = useState<null | "new" | Transaction>(null);
-  const [managerOpen, setManagerOpen] = useState(false);
+  // Janela de categorias: null = fechada; { limitFor } = aberta (opcionalmente já no limite de uma categoria).
+  const [manager, setManager] = useState<null | { limitFor: string | null }>(null);
   // Data/hora só é definida no navegador, para o cabeçalho refletir o horário local do usuário.
   const [now, setNow] = useState<Date | null>(null);
   // Sessão de login (só existe no modo Supabase).
@@ -144,8 +146,8 @@ export default function Home() {
     return created;
   }
 
-  async function renameCategory(id: string, name: string) {
-    const updated = await store.renameCategory(id, name);
+  async function updateCategory(id: string, patch: CategoryPatch) {
+    const updated = await store.updateCategory(id, patch);
     setCategories(prev => prev.map(c => (c.id === id ? updated : c)));
   }
 
@@ -164,6 +166,10 @@ export default function Home() {
     ? now.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" }).toUpperCase()
     : " ";
   const greeting = now ? greetingFor(now) : "Olá";
+  const isCurrentMonth = period === currentMonth();
+  const daysLeft = isCurrentMonth && now
+    ? new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate()
+    : null;
   const newTransactionDate = period === ALL || period === currentMonth() ? todayLocal() : `${period}-01`;
 
   if (supabase && !authReady) return <main className="auth-shell"><div className="loading">Carregando...</div></main>;
@@ -185,25 +191,19 @@ export default function Home() {
         <div className="brand"><div className="brand-mark">P</div><span>poupa<span>bem</span></span></div>
         <div className="workspace-label">MENU PRINCIPAL</div>
         <nav>
-          <a className="nav-item active"><LayoutDashboard size={18}/> Visão geral</a>
-          <a className="nav-item"><ArrowLeftRightIcon/> Movimentações</a>
-          <a className="nav-item"><Wallet size={18}/> Minhas contas</a>
-          <a className="nav-item"><CreditCard size={18}/> Cartões</a>
-          <a className="nav-item"><Target size={18}/> Metas</a>
-          <a className="nav-item"><TrendingUp size={18}/> Relatórios</a>
+          <div className="nav-item active" aria-current="page"><LayoutDashboard size={18}/> Visão geral</div>
+          <button type="button" className="nav-item" onClick={() => setManager({ limitFor: null })}><Tags size={18}/> Categorias</button>
         </nav>
         <div className="sidebar-bottom">
-          <div className="help-card"><div className="help-icon"><CircleHelp size={18}/></div><b>Precisa de ajuda?</b><p>Estamos aqui para deixar sua vida financeira mais simples.</p><button>Central de ajuda</button></div>
-          <button type="button" className="nav-item" onClick={() => setManagerOpen(true)}><Tags size={18}/> Categorias</button>
           {supabase && <button type="button" className="nav-item" onClick={signOut}><LogOut size={18}/> Sair</button>}
-          <div className="profile"><div className="avatar">{initial}</div><div><b>Minha conta</b><small title={userEmail}>{userEmail || "Modo demonstração"}</small></div><ChevronDown size={16}/></div>
+          <div className="profile"><div className="avatar">{initial}</div><div><b>Minha conta</b><small title={userEmail}>{userEmail || "Modo demonstração"}</small></div></div>
         </div>
       </aside>
 
       <section className="main-area">
         <header className="topbar">
-          <div className="breadcrumb">Workspace <span>/</span> <b>Visão geral</b></div>
-          <div className="top-actions"><button className="icon-button" aria-label="Notificações"><Bell size={18}/></button><div className="top-avatar">{initial}</div>{supabase && <button type="button" className="icon-button mobile-only" aria-label="Sair" onClick={signOut}><LogOut size={17}/></button>}</div>
+          <div className="breadcrumb"><b>Visão geral</b></div>
+          <div className="top-actions"><div className="top-avatar" title={userEmail}>{initial}</div>{supabase && <button type="button" className="icon-button mobile-only" aria-label="Sair" onClick={signOut}><LogOut size={17}/></button>}</div>
         </header>
         <div className="content">
           <div className="welcome-row"><div><div className="eyebrow">{weekdayLine}</div><h1>{greeting}! 👋</h1><p>Aqui está o resumo da sua vida financeira.</p></div><button className="primary-button" onClick={() => setForm("new")} disabled={!loaded || !!loadError}><Plus size={18}/> Nova movimentação</button></div>
@@ -253,6 +253,17 @@ export default function Home() {
                   ))}
               </div>
             </div>
+            <div className="side-stack">
+            <BudgetPanel
+              categories={categories}
+              transactions={inPeriod}
+              isMonth={period !== ALL}
+              periodLabel={period === ALL ? "Todo o período" : monthLabel(period)}
+              daysLeft={daysLeft}
+              selected={categoryFilter}
+              onSelect={changeCategoryFilter}
+              onManage={id => setManager({ limitFor: id ?? null })}
+            />
             <CategoryBreakdown
               items={inPeriod}
               previousItems={inPreviousMonth}
@@ -261,8 +272,9 @@ export default function Home() {
               names={categoryNames}
               selected={categoryFilter}
               onSelect={changeCategoryFilter}
-              onManage={() => setManagerOpen(true)}
+              onManage={() => setManager({ limitFor: null })}
             />
+            </div>
           </div>
           <footer>© 2026 PoupaBem · Sua vida financeira mais leve.</footer>
         </div>
@@ -280,20 +292,18 @@ export default function Home() {
           onClose={() => setForm(null)}
         />
       )}
-      {managerOpen && (
+      {manager && (
         <CategoryManager
           categories={categories}
           transactions={transactions}
+          initialLimitFor={manager.limitFor}
           onCreate={createCategory}
-          onRename={renameCategory}
+          onUpdate={updateCategory}
           onDelete={deleteCategory}
-          onClose={() => setManagerOpen(false)}
+          onClose={() => setManager(null)}
         />
       )}
     </main>
   );
 }
 
-function ArrowLeftRightIcon() {
-  return <span className="arrows-icon">↔</span>;
-}

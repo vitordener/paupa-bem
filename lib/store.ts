@@ -1,7 +1,7 @@
 // Camada de dados: a mesma interface para o Supabase (usuário logado) e para o navegador (modo demonstração).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  DEFAULT_CATEGORIES, normalizeName, type Category, type Kind, type Transaction, type TransactionInput,
+  DEFAULT_CATEGORIES, normalizeName, type Category, type CategoryPatch, type Kind, type Transaction, type TransactionInput,
 } from "@/lib/finance";
 
 export interface Store {
@@ -9,7 +9,8 @@ export interface Store {
   saveTransaction(input: TransactionInput): Promise<Transaction>;
   deleteTransaction(id: string): Promise<void>;
   createCategory(name: string, kind: Kind): Promise<Category>;
-  renameCategory(id: string, name: string): Promise<Category>;
+  /** Renomeia e/ou define o limite mensal. */
+  updateCategory(id: string, patch: CategoryPatch): Promise<Category>;
   /** Exclui a categoria; se `moveTo` for informado, antes move os lançamentos dela para essa categoria. */
   deleteCategory(id: string, moveTo: string | null): Promise<void>;
 }
@@ -24,13 +25,17 @@ const OFFLINE = "Não foi possível concluir agora. Verifique sua conexão e ten
 // ---------------------------------------------------------------- Supabase
 
 type TransactionRow = { id: string; description: string; category_id: string; date: string; amount: number | string; type: Kind };
-type CategoryRow = { id: string; name: string; kind: Kind };
+type CategoryRow = { id: string; name: string; kind: Kind; monthly_limit: number | string | null };
 
 const TX_COLUMNS = "id, description, category_id, date, amount, type";
-const CAT_COLUMNS = "id, name, kind";
+const CAT_COLUMNS = "id, name, kind, monthly_limit";
 
 const fromRow = (row: TransactionRow): Transaction => ({
   id: row.id, title: row.description, categoryId: row.category_id, date: row.date, amount: Number(row.amount), kind: row.type,
+});
+
+const fromCategoryRow = (row: CategoryRow): Category => ({
+  id: row.id, name: row.name, kind: row.kind, monthlyLimit: row.monthly_limit === null ? null : Number(row.monthly_limit),
 });
 
 function fail(error: { code?: string; message?: string } | null): never {
@@ -61,7 +66,7 @@ export function supabaseStore(supabase: SupabaseClient): Store {
         transactions.push(...data.map(fromRow));
         if (data.length < PAGE) break;
       }
-      return { categories: cats, transactions };
+      return { categories: cats.map(fromCategoryRow), transactions };
     },
 
     async saveTransaction(input) {
@@ -83,14 +88,17 @@ export function supabaseStore(supabase: SupabaseClient): Store {
       const { data, error } = await supabase.from("categories").insert({ name: normalizeName(name), kind })
         .select(CAT_COLUMNS).single<CategoryRow>();
       if (error || !data) fail(error);
-      return data;
+      return fromCategoryRow(data);
     },
 
-    async renameCategory(id, name) {
-      const { data, error } = await supabase.from("categories").update({ name: normalizeName(name) }).eq("id", id)
+    async updateCategory(id, patch) {
+      const changes: Record<string, unknown> = {};
+      if (patch.name !== undefined) changes.name = normalizeName(patch.name);
+      if (patch.monthlyLimit !== undefined) changes.monthly_limit = patch.monthlyLimit;
+      const { data, error } = await supabase.from("categories").update(changes).eq("id", id)
         .select(CAT_COLUMNS).single<CategoryRow>();
       if (error || !data) fail(error);
-      return data;
+      return fromCategoryRow(data);
     },
 
     async deleteCategory(id, moveTo) {
@@ -106,7 +114,7 @@ const KEY = "poupabem-demo-v2";
 type LocalData = { categories: Category[]; transactions: Transaction[] };
 
 function demoData(): LocalData {
-  const categories = DEFAULT_CATEGORIES.map(c => ({ ...c, id: crypto.randomUUID() }));
+  const categories: Category[] = DEFAULT_CATEGORIES.map(c => ({ ...c, id: crypto.randomUUID(), monthlyLimit: null }));
   const id = (name: string, kind: Kind) => categories.find(c => c.name === name && c.kind === kind)!.id;
   return {
     categories,
@@ -125,6 +133,7 @@ export function localStore(): Store {
     if (data) return data;
     try { data = JSON.parse(localStorage.getItem(KEY) ?? "null"); } catch { data = null; }
     if (!data) data = demoData();
+    data.categories = data.categories.map(c => ({ ...c, monthlyLimit: c.monthlyLimit ?? null }));
     return data;
   };
   const write = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* sem armazenamento: segue só na memória */ } };
@@ -151,17 +160,20 @@ export function localStore(): Store {
     },
     async createCategory(name, kind) {
       if (findDuplicate(name, kind)) throw new StoreError(DUPLICATE);
-      const created = { id: crypto.randomUUID(), name: normalizeName(name), kind };
+      const created: Category = { id: crypto.randomUUID(), name: normalizeName(name), kind, monthlyLimit: null };
       read().categories.push(created);
       write();
       return created;
     },
-    async renameCategory(id, name) {
+    async updateCategory(id, patch) {
       const d = read();
       const cat = d.categories.find(c => c.id === id);
       if (!cat) throw new StoreError(OFFLINE);
-      if (findDuplicate(name, cat.kind, id)) throw new StoreError(DUPLICATE);
-      cat.name = normalizeName(name);
+      if (patch.name !== undefined) {
+        if (findDuplicate(patch.name, cat.kind, id)) throw new StoreError(DUPLICATE);
+        cat.name = normalizeName(patch.name);
+      }
+      if (patch.monthlyLimit !== undefined) cat.monthlyLimit = cat.kind === "expense" ? patch.monthlyLimit : null;
       write();
       return { ...cat };
     },

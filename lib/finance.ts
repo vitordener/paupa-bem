@@ -6,7 +6,11 @@ export type Category = {
   id: string;
   name: string;
   kind: Kind;
+  /** Limite de gastos por mês (só despesas). null = sem limite. */
+  monthlyLimit: number | null;
 };
+
+export type CategoryPatch = { name?: string; monthlyLimit?: number | null };
 
 export type Transaction = {
   id: string;
