@@ -1,7 +1,7 @@
 // Camada de dados: a mesma interface para o Supabase (usuário logado) e para o navegador (modo demonstração).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  DEFAULT_CATEGORIES, dueOccurrences, normalizeName, todayLocal,
+  DEFAULT_CATEGORIES, dueOccurrences, splitInstallments, normalizeName, todayLocal,
   type Account, type AccountInput, type Category, type CategoryPatch, type Goal, type GoalEntry, type GoalInput, type Kind, type RecurringInput, type RecurringPatch, type RecurringRule,
   type Transaction, type TransactionInput, type Transfer, type TransferInput,
 } from "@/lib/finance";
@@ -10,6 +10,10 @@ export interface Store {
   /** Gera os recorrentes vencidos e carrega tudo. */
   load(): Promise<LoadedData>;
   saveTransaction(input: TransactionInput): Promise<Transaction>;
+  /** Cria uma compra parcelada (todas as parcelas de uma vez). */
+  createInstallments(input: TransactionInput, count: number): Promise<Transaction[]>;
+  /** Exclui todas as parcelas de uma compra. */
+  deleteInstallments(group: string): Promise<void>;
   deleteTransaction(id: string): Promise<void>;
   createCategory(name: string, kind: Kind): Promise<Category>;
   /** Renomeia e/ou define o limite mensal. */
@@ -56,6 +60,7 @@ const OVERDRAWN = "Não dá para retirar mais do que está guardado na meta.";
 type TransactionRow = {
   id: string; description: string; category_id: string; date: string; amount: number | string; type: Kind;
   recurring_id: string | null; account_id: string | null;
+  installment_group: string | null; installment_number: number | null; installment_total: number | null;
 };
 type TransferRow = {
   id: string; from_account_id: string | null; to_account_id: string | null; amount: number | string; date: string; note: string | null;
@@ -71,7 +76,7 @@ type GoalRow = { id: string; name: string; target_amount: number | string; deadl
 type GoalEntryRow = { id: string; goal_id: string; amount: number | string; date: string };
 type CategoryRow = { id: string; name: string; kind: Kind; monthly_limit: number | string | null };
 
-const TX_COLUMNS = "id, description, category_id, date, amount, type, recurring_id, account_id";
+const TX_COLUMNS = "id, description, category_id, date, amount, type, recurring_id, account_id, installment_group, installment_number, installment_total";
 const RULE_COLUMNS = "id, description, category_id, amount, type, day_of_month, start_month, last_generated_month, account_id";
 const ACCOUNT_COLUMNS = "id, name, opening_balance, kind, closing_day, due_day";
 const TRANSFER_COLUMNS = "id, from_account_id, to_account_id, amount, date, note";
@@ -101,6 +106,8 @@ const goalPayload = (input: GoalInput) => ({
 const fromRow = (row: TransactionRow): Transaction => ({
   id: row.id, title: row.description, categoryId: row.category_id, date: row.date, amount: Number(row.amount), kind: row.type,
   recurringId: row.recurring_id, accountId: row.account_id,
+  installment: row.installment_group
+    ? { group: row.installment_group, number: row.installment_number ?? 1, total: row.installment_total ?? 1 } : null,
 });
 
 const fromRuleRow = (row: RecurringRow): RecurringRule => ({
@@ -183,6 +190,23 @@ export function supabaseStore(supabase: SupabaseClient): Store {
 
     async deleteTransaction(id) {
       const { error } = await supabase.from("transactions").delete().eq("id", id);
+      if (error) fail(error);
+    },
+
+    async createInstallments(input, count) {
+      const group = crypto.randomUUID();
+      // Um único insert com todas as parcelas: ou entram todas, ou nenhuma.
+      const rows = splitInstallments(input, count).map(p => ({
+        description: p.title, category_id: p.categoryId, date: p.date, amount: p.amount, type: p.kind, account_id: p.accountId,
+        installment_group: group, installment_number: p.number, installment_total: count,
+      }));
+      const { data, error } = await supabase.from("transactions").insert(rows).select(TX_COLUMNS).returns<TransactionRow[]>();
+      if (error || !data) fail(error);
+      return data.map(fromRow);
+    },
+
+    async deleteInstallments(group) {
+      const { error } = await supabase.from("transactions").delete().eq("installment_group", group);
       if (error) fail(error);
     },
 
@@ -324,10 +348,10 @@ function demoData(): LocalData {
     accounts: [],
     transfers: [],
     transactions: [
-      { id: crypto.randomUUID(), title: "Salário", categoryId: id("Salário", "income"), date: "2026-12-02", amount: 4800, kind: "income", recurringId: null, accountId: null },
-      { id: crypto.randomUUID(), title: "Supermercado", categoryId: id("Alimentação", "expense"), date: "2026-12-02", amount: 286.4, kind: "expense", recurringId: null, accountId: null },
-      { id: crypto.randomUUID(), title: "Internet", categoryId: id("Moradia", "expense"), date: "2026-12-01", amount: 109.9, kind: "expense", recurringId: null, accountId: null },
-      { id: crypto.randomUUID(), title: "Freelance", categoryId: id("Renda extra", "income"), date: "2026-11-29", amount: 650, kind: "income", recurringId: null, accountId: null },
+      { id: crypto.randomUUID(), title: "Salário", categoryId: id("Salário", "income"), date: "2026-12-02", amount: 4800, kind: "income", recurringId: null, accountId: null, installment: null },
+      { id: crypto.randomUUID(), title: "Supermercado", categoryId: id("Alimentação", "expense"), date: "2026-12-02", amount: 286.4, kind: "expense", recurringId: null, accountId: null, installment: null },
+      { id: crypto.randomUUID(), title: "Internet", categoryId: id("Moradia", "expense"), date: "2026-12-01", amount: 109.9, kind: "expense", recurringId: null, accountId: null, installment: null },
+      { id: crypto.randomUUID(), title: "Freelance", categoryId: id("Renda extra", "income"), date: "2026-11-29", amount: 650, kind: "income", recurringId: null, accountId: null, installment: null },
     ],
   };
 }
@@ -345,7 +369,7 @@ export function localStore(): Store {
     data.accounts = (data.accounts ?? []).map(a => ({ ...a, kind: a.kind ?? "account", closingDay: a.closingDay ?? null, dueDay: a.dueDay ?? null }));
     data.transfers ??= [];
     data.recurring = data.recurring.map(r => ({ ...r, accountId: r.accountId ?? null }));
-    data.transactions = data.transactions.map(t => ({ ...t, recurringId: t.recurringId ?? null, accountId: t.accountId ?? null }));
+    data.transactions = data.transactions.map(t => ({ ...t, recurringId: t.recurringId ?? null, accountId: t.accountId ?? null, installment: t.installment ?? null }));
     return data;
   };
   const write = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* sem armazenamento: segue só na memória */ } };
@@ -362,7 +386,7 @@ export function localStore(): Store {
           if (!d.transactions.some(t => t.recurringId === rule.id && t.date === occ.date)) {
             d.transactions.push({
               id: crypto.randomUUID(), title: rule.title, categoryId: rule.categoryId, date: occ.date,
-              amount: rule.amount, kind: rule.kind, recurringId: rule.id, accountId: rule.accountId,
+              amount: rule.amount, kind: rule.kind, recurringId: rule.id, accountId: rule.accountId, installment: null,
             });
           }
           rule.lastGenerated = occ.month;
@@ -378,7 +402,9 @@ export function localStore(): Store {
     async saveTransaction(input) {
       const d = read();
       const previous = d.transactions.find(t => t.id === input.id);
-      const saved: Transaction = { ...input, id: input.id ?? crypto.randomUUID(), recurringId: previous?.recurringId ?? null };
+      const saved: Transaction = {
+        ...input, id: input.id ?? crypto.randomUUID(), recurringId: previous?.recurringId ?? null, installment: previous?.installment ?? null,
+      };
       d.transactions = [saved, ...d.transactions.filter(t => t.id !== saved.id)];
       write();
       return saved;
@@ -386,6 +412,21 @@ export function localStore(): Store {
     async deleteTransaction(id) {
       const d = read();
       d.transactions = d.transactions.filter(t => t.id !== id);
+      write();
+    },
+    async createInstallments(input, count) {
+      const d = read();
+      const group = crypto.randomUUID();
+      const created: Transaction[] = splitInstallments(input, count).map(({ number, ...p }) => ({
+        ...p, id: crypto.randomUUID(), recurringId: null, installment: { group, number, total: count },
+      }));
+      d.transactions.push(...created);
+      write();
+      return created;
+    },
+    async deleteInstallments(group) {
+      const d = read();
+      d.transactions = d.transactions.filter(t => t.installment?.group !== group);
       write();
     },
     async createCategory(name, kind) {

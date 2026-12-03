@@ -214,6 +214,19 @@ export default function Home() {
     if (period !== ALL && !saved.date.startsWith(period)) changePeriod(saved.date.slice(0, 7));
   }
 
+  async function saveInstallments(input: TransactionInput, count: number) {
+    const created = await store.createInstallments(input, count);
+    setTransactions(prev => [...created, ...prev].sort(byDateDesc));
+    setForm(null);
+    if (period !== ALL && !input.date.startsWith(period)) changePeriod(input.date.slice(0, 7));
+  }
+
+  async function deleteInstallments(group: string) {
+    await store.deleteInstallments(group);
+    setTransactions(prev => prev.filter(t => t.installment?.group !== group));
+    setForm(null);
+  }
+
   /** Recarrega tudo (e gera os recorrentes que venceram). */
   async function reload() {
     const data = await store.load();
@@ -452,7 +465,7 @@ export default function Home() {
                     return (
                     <button type="button" className="transaction-row" key={t.id} onClick={() => setForm(t)} title="Editar ou excluir">
                       <div className={`transaction-symbol ${t.kind}`}>{t.kind === "income" ? <ArrowDownLeft size={18}/> : <ArrowUpRight size={18}/>}</div>
-                      <div className="transaction-info"><b>{t.title}</b><span>{t.recurringId && <Repeat size={10} className="row-repeat" aria-label="Recorrente" />}{nameOf(t.categoryId)}{t.accountId && accountNames.has(t.accountId) && <> · {accountNames.get(t.accountId)}</>} · {new Date(`${t.date}T12:00:00`).toLocaleDateString("pt-BR")}</span></div>
+                      <div className="transaction-info"><b>{t.title}{t.installment && <span className="row-installment"> {t.installment.number}/{t.installment.total}</span>}</b><span>{t.recurringId && <Repeat size={10} className="row-repeat" aria-label="Recorrente" />}{nameOf(t.categoryId)}{t.accountId && accountNames.has(t.accountId) && <> · {accountNames.get(t.accountId)}</>} · {new Date(`${t.date}T12:00:00`).toLocaleDateString("pt-BR")}</span></div>
                       <strong className={t.kind === "income" ? "amount-in" : "amount-out"}>{t.kind === "income" ? "+" : "−"} {money(t.amount)}</strong>
                     </button>
                     );
@@ -498,6 +511,8 @@ export default function Home() {
           rule={typeof form === "string" || !form.recurringId ? null : recurring.find(r => r.id === form.recurringId) ?? null}
           onOpenRecurring={() => { if (typeof form !== "string" && form.recurringId) { setRulesManager({ focusId: form.recurringId }); setForm(null); } }}
           onSaveRecurring={saveRecurring}
+          onSaveInstallments={saveInstallments}
+          onDeleteInstallments={deleteInstallments}
           accounts={accounts}
           defaultAccountId={defaultAccountId}
           categories={categories}

@@ -40,7 +40,7 @@ export default function AccountsPanel({
           onClick={() => onSelect(isSelected ? null : a.id)}
           title={isSelected ? "Mostrar todas as contas" : `Ver só os lançamentos de ${a.name}`}>
           <span className={`account-icon${isCard ? " card" : ""}`} aria-hidden="true">{isCard ? <CreditCard size={15} /> : <Landmark size={15} />}</span>
-          <span className="category-name">{a.name}{isCard && st && <small className="card-sub">Fatura aberta {money(st.openTotal)} · fecha {ddmm(st.closesOn)}</small>}</span>
+          <span className="category-name">{a.name}{isCard && st && <small className="card-sub">Fatura aberta {money(st.openTotal)} · fecha {ddmm(st.closesOn)}{st.futureTotal > 0 && <> · próximas {money(st.futureTotal)}</>}</small>}</span>
           {isCard ? (
             <span className="account-balance">{st && st.debt > 0 ? <>{money(st.debt)}<small className="card-debt-label">deve</small></> : money(0)}</span>
           ) : (

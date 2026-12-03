@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Repeat, Trash2, X } from "lucide-react";
+import { CreditCard, Plus, Repeat, Trash2, X } from "lucide-react";
 import {
-  amountToInput, parseAmount, sortCategories,
+  amountToInput, money, parseAmount, sortCategories, splitInstallments,
   type Account, type Category, type Kind, type RecurringInput, type RecurringRule, type Transaction, type TransactionInput,
 } from "@/lib/finance";
 import { StoreError } from "@/lib/store";
@@ -14,7 +14,12 @@ const messageOf = (e: unknown) => (e instanceof StoreError ? e.message : "Não f
 export default function TransactionModal({
   editing, categories, defaultDate, onSave, onSaveRecurring, onDelete, onCreateCategory, onClose,
   initialRepeat = false, rule = null, onOpenRecurring, accounts = [], defaultAccountId = null,
+  onSaveInstallments, onDeleteInstallments,
 }: {
+  /** Compra parcelada no cartão (só lançamentos novos). */
+  onSaveInstallments?: (input: TransactionInput, count: number) => Promise<void>;
+  /** Exclui todas as parcelas da compra em edição. */
+  onDeleteInstallments?: (group: string) => Promise<void>;
   accounts?: Account[];
   /** Conta sugerida para lançamentos novos. */
   defaultAccountId?: string | null;
@@ -45,6 +50,12 @@ export default function TransactionModal({
   const [newCategory, setNewCategory] = useState<string | null>(null);
   const [repeat, setRepeat] = useState(!editing && initialRepeat);
   const repeatDay = Number(date.slice(8, 10)) || 1;
+  const [installments, setInstallments] = useState(1);
+  const onCard = accounts.find(a => a.id === accountId)?.kind === "card";
+  // Parcelar: só despesa nova no cartão, e não junto com "repetir todo mês".
+  const canSplit = !editing && kind === "expense" && onCard && !repeat && !!onSaveInstallments;
+  const parts = canSplit ? installments : 1;
+  const preview = parseAmount(amount);
 
   const options = sortCategories(categories.filter(c => c.kind === kind));
 
@@ -83,6 +94,10 @@ export default function TransactionModal({
     setBusy("save");
     setError("");
     try {
+      if (parts > 1 && onSaveInstallments) {
+        await onSaveInstallments({ title: title.trim(), categoryId, date, amount: numeric, kind, accountId: accountId || null }, parts);
+        return;
+      }
       if (!editing && repeat) {
         await onSaveRecurring({ title: title.trim(), categoryId, amount: numeric, kind, day: repeatDay, startMonth: date.slice(0, 7), accountId: accountId || null });
         return;
@@ -167,13 +182,40 @@ export default function TransactionModal({
           </label>
         </div>
 
-        {!editing && (
+        {canSplit && (
+          <label className="installments-field">Parcelas
+            <select value={installments} onChange={e => setInstallments(Number(e.target.value))}>
+              <option value={1}>À vista</option>
+              {Array.from({ length: 23 }, (_, i) => i + 2).map(n => {
+                const first = preview ? splitInstallments({ title, categoryId, date, amount: preview, kind, accountId }, n)[1].amount : null;
+                return <option key={n} value={n}>{n}x{first !== null ? ` de ${money(first)}` : ""}</option>;
+              })}
+            </select>
+          </label>
+        )}
+        {parts > 1 && (
+          <p className="recurring-note"><CreditCard size={13} />
+            <span>{parts} parcelas, uma por mês a partir de {new Date(`${date}T12:00:00`).toLocaleDateString("pt-BR")}. Cada uma conta como despesa no seu mês e entra na fatura certa.</span>
+          </p>
+        )}
+        {!editing && parts === 1 && (
           <label className="repeat-toggle">
             <input type="checkbox" checked={repeat} onChange={e => setRepeat(e.target.checked)} />
             <span><b><Repeat size={13} /> Repetir todo mês</b>
               <small>{repeat ? `Todo dia ${repeatDay}${repeatDay > 28 ? " (ou o último dia, em meses mais curtos)" : ""}. O PoupaBem lança sozinho a cada mês.` : "Para aluguel, salário, assinaturas..."}</small>
             </span>
           </label>
+        )}
+        {editing?.installment && (
+          <p className="recurring-note"><CreditCard size={13} />
+            <span>Parcela <b>{editing.installment.number} de {editing.installment.total}</b>. Alterar aqui muda só esta parcela.
+              {onDeleteInstallments && <> <button type="button" className="link-button" disabled={!!busy} onClick={async () => {
+                if (!window.confirm(`Excluir as ${editing.installment!.total} parcelas de "${editing.title}"? Essa ação não pode ser desfeita.`)) return;
+                setBusy("delete");
+                try { await onDeleteInstallments(editing.installment!.group); } catch (err) { setError(messageOf(err)); setBusy(""); }
+              }}>Excluir todas as parcelas</button></>}
+            </span>
+          </p>
         )}
         {editing && rule && (
           <p className="recurring-note"><Repeat size={13} />
@@ -186,7 +228,7 @@ export default function TransactionModal({
         {error && <p className="form-error" role="alert">{error}</p>}
 
         <button className="primary-button submit-button" type="submit" disabled={!!busy}>
-          {busy === "save" ? "Salvando..." : busy === "category" ? "Criando categoria..." : editing ? "Salvar alterações" : repeat ? "Salvar recorrência" : "Salvar movimentação"}
+          {busy === "save" ? "Salvando..." : busy === "category" ? "Criando categoria..." : editing ? "Salvar alterações" : repeat ? "Salvar recorrência" : parts > 1 ? `Salvar em ${parts}x` : "Salvar movimentação"}
         </button>
         {editing ? (
           <button type="button" className="danger-button" onClick={remove} disabled={!!busy}>

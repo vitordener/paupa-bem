@@ -23,7 +23,11 @@ export type Transaction = {
   recurringId: string | null;
   /** Conta/carteira (null = sem conta). */
   accountId: string | null;
+  /** Parcela de uma compra parcelada (null = à vista). */
+  installment: Installment | null;
 };
+
+export type Installment = { group: string; number: number; total: number };
 
 /** Conta ou carteira (Nubank, dinheiro, poupança...) ou cartão de crédito. */
 export type Account = {
@@ -43,6 +47,8 @@ export type CardStatement = {
   debt: number;
   /** Compras da fatura aberta (ainda não fechou). */
   openTotal: number;
+  /** Parcelas (e compras com data futura) das próximas faturas. */
+  futureTotal: number;
   /** Fechamento da fatura aberta e o vencimento dela. */
   closesOn: string;
   openDueOn: string;
@@ -77,7 +83,7 @@ export function cardStatement(card: Account, balance: number, transactions: Tran
   const dueAmount = r(Math.max(0, debt - Math.max(0, open) - Math.max(0, future)));
   const dueOn = occurrenceDate(dueMonthOf(shiftMonth(closeMonth, -1)), due);
   return {
-    debt, openTotal: r(Math.max(0, open)), closesOn, openDueOn: occurrenceDate(dueMonthOf(closeMonth), due),
+    debt, openTotal: r(Math.max(0, open)), futureTotal: r(Math.max(0, future)), closesOn, openDueOn: occurrenceDate(dueMonthOf(closeMonth), due),
     dueAmount, dueOn, overdue: dueAmount > 0 && today > dueOn,
   };
 }
@@ -106,7 +112,20 @@ export function accountBalances(accounts: Account[], transactions: Transaction[]
   return map;
 }
 
-export type TransactionInput = Omit<Transaction, "id" | "recurringId"> & { id?: string };
+export type TransactionInput = Omit<Transaction, "id" | "recurringId" | "installment"> & { id?: string };
+
+/** Parcelas de uma compra: mesmo dia nos meses seguintes; centavos que sobram ficam na 1ª parcela. */
+export function splitInstallments(input: TransactionInput, count: number) {
+  const cents = Math.round(input.amount * 100);
+  const base = Math.floor(cents / count), extra = cents - base * count;
+  const day = Number(input.date.slice(8, 10));
+  return Array.from({ length: count }, (_, i) => ({
+    ...input,
+    date: occurrenceDate(shiftMonth(input.date.slice(0, 7), i), day),
+    amount: (base + (i === 0 ? extra : 0)) / 100,
+    number: i + 1,
+  }));
+}
 
 /** Regra de lançamento mensal (aluguel, salário, assinatura...). */
 export type RecurringRule = {

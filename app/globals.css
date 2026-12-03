@@ -190,3 +190,5 @@ button.transaction-row:hover{background:#f6faf7}button.transaction-row:focus-vis
 .card-due.overdue{background:#fdeeee;color:#b42f30}
 .card-due b{font-weight:800}
 .card-due .chip{flex-shrink:0;background:#fff}
+.installments-field{margin-bottom:14px}
+.row-installment{font-size:10px;font-weight:600;color:#7c8983;margin-left:2px;font-variant-numeric:tabular-nums}
