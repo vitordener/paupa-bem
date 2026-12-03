@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   DEFAULT_CATEGORIES, dueOccurrences, splitInstallments, normalizeName, todayLocal,
   type Account, type AccountInput, type Category, type CategoryPatch, type Goal, type GoalEntry, type GoalInput, type Kind, type RecurringInput, type RecurringPatch, type RecurringRule,
-  type Transaction, type TransactionInput, type Transfer, type TransferInput,
+  type SplitInput, type Transaction, type TransactionInput, type Transfer, type TransferInput,
 } from "@/lib/finance";
 import { normalizePattern, type ImportRule } from "@/lib/statement";
 
@@ -15,6 +15,10 @@ export interface Store {
   createInstallments(input: TransactionInput, count: number): Promise<Transaction[]>;
   /** Exclui todas as parcelas de uma compra. */
   deleteInstallments(group: string): Promise<void>;
+  /** Grava uma compra dividida em categorias, trocando de uma vez os lançamentos em `replaceIds`. Uma parte só desfaz a divisão. */
+  saveSplit(input: SplitInput): Promise<Transaction[]>;
+  /** Exclui todas as partes de uma compra dividida. */
+  deleteSplit(group: string): Promise<void>;
   deleteTransaction(id: string): Promise<void>;
   /** Muda a categoria de vários lançamentos de uma vez. */
   recategorize(ids: string[], categoryId: string): Promise<void>;
@@ -74,6 +78,7 @@ const DEMO_RECEIPTS = "poupabem-demo-receipts";
 const DUPLICATE_ACCOUNT = "Já existe uma conta com esse nome.";
 const BAD_RULE = "Escreva pelo menos 2 letras do texto que aparece no extrato.";
 const OVERDRAWN = "Não dá para retirar mais do que está guardado na meta.";
+const SPLIT_STALE = "Esse lançamento mudou ou foi excluído. Feche e abra de novo.";
 
 // ---------------------------------------------------------------- Supabase
 
@@ -81,7 +86,7 @@ type TransactionRow = {
   id: string; description: string; category_id: string; date: string; amount: number | string; type: Kind;
   recurring_id: string | null; account_id: string | null;
   installment_group: string | null; installment_number: number | null; installment_total: number | null;
-  receipt_path: string | null;
+  receipt_path: string | null; split_group?: string | null;
 };
 type TransferRow = {
   id: string; from_account_id: string | null; to_account_id: string | null; amount: number | string; date: string; note: string | null;
@@ -100,7 +105,7 @@ const IMPORT_RULE_COLUMNS = "id, pattern, kind, category_id";
 const fromImportRuleRow = (row: ImportRuleRow): ImportRule => ({ id: row.id, pattern: row.pattern, kind: row.kind, categoryId: row.category_id });
 type CategoryRow = { id: string; name: string; kind: Kind; monthly_limit: number | string | null };
 
-const TX_COLUMNS = "id, description, category_id, date, amount, type, recurring_id, account_id, installment_group, installment_number, installment_total, receipt_path";
+const TX_COLUMNS = "id, description, category_id, date, amount, type, recurring_id, account_id, installment_group, installment_number, installment_total, receipt_path, split_group";
 const RULE_COLUMNS = "id, description, category_id, amount, type, day_of_month, start_month, last_generated_month, account_id";
 const ACCOUNT_COLUMNS = "id, name, opening_balance, kind, closing_day, due_day";
 const TRANSFER_COLUMNS = "id, from_account_id, to_account_id, amount, date, note";
@@ -133,6 +138,7 @@ const fromRow = (row: TransactionRow): Transaction => ({
   installment: row.installment_group
     ? { group: row.installment_group, number: row.installment_number ?? 1, total: row.installment_total ?? 1 } : null,
   receipt: row.receipt_path,
+  split: row.split_group ?? null,
 });
 
 const fromRuleRow = (row: RecurringRow): RecurringRule => ({
@@ -272,6 +278,22 @@ export function supabaseStore(supabase: SupabaseClient): Store {
 
     async deleteInstallments(group) {
       const { error } = await supabase.from("transactions").delete().eq("installment_group", group);
+      if (error) fail(error);
+    },
+
+    async saveSplit(input) {
+      const { data, error } = await supabase.rpc("save_split_transaction", {
+        p_replace: input.replaceIds, p_description: input.title, p_date: input.date, p_type: input.kind,
+        p_account: input.accountId, p_receipt: input.receipt,
+        p_parts: input.parts.map(p => ({ category_id: p.categoryId, amount: p.amount })),
+      });
+      if (error?.code === "P0002") throw new StoreError(SPLIT_STALE);
+      if (error || !Array.isArray(data)) fail(error);
+      return (data as TransactionRow[]).map(fromRow);
+    },
+
+    async deleteSplit(group) {
+      const { error } = await supabase.from("transactions").delete().eq("split_group", group);
       if (error) fail(error);
     },
 
@@ -487,6 +509,7 @@ export function localStore(): Store {
       const previous = d.transactions.find(t => t.id === input.id);
       const saved: Transaction = {
         ...input, id: input.id ?? crypto.randomUUID(), recurringId: previous?.recurringId ?? null, installment: previous?.installment ?? null,
+        split: previous?.split ?? null,
       };
       d.transactions = [saved, ...d.transactions.filter(t => t.id !== saved.id)];
       write();
@@ -557,6 +580,27 @@ export function localStore(): Store {
     async deleteInstallments(group) {
       const d = read();
       d.transactions = d.transactions.filter(t => t.installment?.group !== group);
+      write();
+    },
+    async saveSplit({ parts, replaceIds, ...common }) {
+      const d = read();
+      const replaced = d.transactions.filter(t => replaceIds.includes(t.id) && !t.installment);
+      if (replaced.length !== replaceIds.length) throw new StoreError(SPLIT_STALE);
+      const ok = parts.length >= 1 && parts.length <= 10 && new Set(parts.map(p => p.categoryId)).size === parts.length &&
+        parts.every(p => p.amount > 0 && d.categories.some(c => c.id === p.categoryId && c.kind === common.kind));
+      if (!ok) throw new StoreError(OFFLINE);
+      const group = parts.length > 1 ? crypto.randomUUID() : null;
+      const recurringId = replaced.find(t => t.recurringId)?.recurringId ?? null;
+      const created: Transaction[] = parts.map(p => ({
+        ...common, categoryId: p.categoryId, amount: p.amount, id: crypto.randomUUID(), recurringId, installment: null, split: group,
+      }));
+      d.transactions = [...created, ...d.transactions.filter(t => !replaceIds.includes(t.id))];
+      write();
+      return created;
+    },
+    async deleteSplit(group) {
+      const d = read();
+      d.transactions = d.transactions.filter(t => t.split !== group);
       write();
     },
     async createCategory(name, kind) {

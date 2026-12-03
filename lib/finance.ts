@@ -27,6 +27,8 @@ export type Transaction = {
   installment: Installment | null;
   /** Foto do comprovante (caminho no armazenamento; null = sem foto). */
   receipt: string | null;
+  /** Compra dividida em várias categorias: as partes têm o mesmo grupo (null/ausente = não dividida). */
+  split?: string | null;
 };
 
 export type Installment = { group: string; number: number; total: number };
@@ -114,7 +116,17 @@ export function accountBalances(accounts: Account[], transactions: Transaction[]
   return map;
 }
 
-export type TransactionInput = Omit<Transaction, "id" | "recurringId" | "installment"> & { id?: string };
+export type TransactionInput = Omit<Transaction, "id" | "recurringId" | "installment" | "split"> & { id?: string };
+
+/** Uma parte de uma compra dividida. */
+export type SplitPart = { categoryId: string; amount: number };
+/** Compra dividida: dados comuns, as partes e os lançamentos que ela substitui (o original ou a divisão anterior). */
+export type SplitInput = Omit<TransactionInput, "categoryId" | "amount" | "id"> & { parts: SplitPart[]; replaceIds: string[] };
+
+/** Quanto falta distribuir (negativo = passou do total), em centavos exatos. */
+export function splitRemainder(total: number, amounts: number[]) {
+  return (Math.round(total * 100) - amounts.reduce((s, v) => s + Math.round(v * 100), 0)) / 100;
+}
 
 /** Parcelas de uma compra: mesmo dia nos meses seguintes; centavos que sobram ficam na 1ª parcela. */
 export function splitInstallments(input: TransactionInput, count: number) {

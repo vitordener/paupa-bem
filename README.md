@@ -69,6 +69,7 @@ No Render, as mesmas duas variáveis ficam em Environment. Como começam com `NE
 - `lib/receipt.ts`: reduz a foto do comprovante (máx. 1600px, JPEG) antes de enviar
 - `lib/ocr.ts` e `lib/receiptParse.ts`: lê a foto do comprovante no aparelho (Tesseract, grátis) e acha valor, data e estabelecimento. Testes: `npm run test:receipt`. Os arquivos do OCR são copiados para `public/ocr` no build (`scripts/copy-ocr.mjs`)
 - `lib/statement.ts`: lê extratos OFX e CSV (Nubank, Itaú, Inter, BB e outros), sugere categoria e acha duplicados. Testes: `npm run test:statement`
+- Compra dividida: no lançamento, "Dividir em categorias" separa o valor em até 10 categorias (uma linha em branco fica com o resto). Cada parte é um lançamento normal com o mesmo `split_group`, então orçamento, relatórios, fatura e avisos continuam certos. A função `save_split_transaction` troca a compra inteira de uma vez (tudo ou nada); uma parte só desfaz a divisão.
 - `lib/search.ts`: busca da lista — entende nome, categoria e conta sem acento, valores (`> 100`, `até 50`, `100-200`, `entre 1.000 e 5.000`, `89,90`), datas (`15/11`, `novembro`, `2025`) e tipo (`saídas`, `entradas`, `transferências`); testes em `npm run test:search`
 - `lib/push.ts`: notificações (Web Push): ativar, desativar, enviar teste e ler/salvar as preferências (`notification_prefs`)
 - `supabase/functions/monthly-summary`: função que monta e envia o resumo (agendada todo dia 1º às 9h de Brasília). As chaves VAPID ficam no Vault do Supabase

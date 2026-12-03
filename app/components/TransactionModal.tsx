@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { CreditCard, Plus, Repeat, ScanText, Sparkles, Trash2, X } from "lucide-react";
+import { CircleCheck, CreditCard, Plus, Repeat, ScanText, Sparkles, Split, Trash2, X } from "lucide-react";
 import {
-  amountToInput, money, parseAmount, sortCategories, splitInstallments, todayLocal,
-  type Account, type Category, type Kind, type RecurringInput, type RecurringRule, type Transaction, type TransactionInput,
+  amountToInput, money, parseAmount, sortCategories, splitInstallments, splitRemainder, todayLocal,
+  type Account, type Category, type Kind, type RecurringInput, type RecurringRule, type SplitInput, type Transaction, type TransactionInput,
 } from "@/lib/finance";
 import { StoreError } from "@/lib/store";
 import ReceiptField, { type ReceiptDraft } from "@/app/components/ReceiptField";
@@ -22,13 +22,22 @@ type Scan =
 const brDate = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
 const NEW_CATEGORY = "__new__";
+const MAX_SPLIT = 10;
+type SplitRow = { key: string; categoryId: string; amount: string };
 const messageOf = (e: unknown) => (e instanceof StoreError ? e.message : "Não foi possível concluir agora. Tente novamente.");
 
 export default function TransactionModal({
   editing, categories, defaultDate, onSave, onSaveRecurring, onDelete, onCreateCategory, onClose,
   initialRepeat = false, rule = null, onOpenRecurring, accounts = [], defaultAccountId = null,
   onSaveInstallments, onDeleteInstallments, receipts, history = [], rules = [],
+  splitGroup = null, onSaveSplit, onDeleteSplit,
 }: {
+  /** Todas as partes da compra em edição, se ela for dividida. */
+  splitGroup?: Transaction[] | null;
+  /** Grava a compra dividida em categorias (ou desfaz a divisão). */
+  onSaveSplit?: (input: SplitInput) => Promise<void>;
+  /** Exclui a compra dividida inteira. */
+  onDeleteSplit?: (group: string) => Promise<void>;
   /** Lançamentos e regras de importação, para sugerir a categoria enquanto a pessoa digita. */
   history?: Transaction[];
   rules?: ImportRule[];
@@ -62,7 +71,13 @@ export default function TransactionModal({
   const firstOf = (k: Kind) => sortCategories(categories.filter(c => c.kind === k))[0]?.id ?? "";
   const [kind, setKind] = useState<Kind>(editing?.kind ?? "expense");
   const [title, setTitle] = useState(editing?.title ?? "");
-  const [amount, setAmount] = useState(editing ? amountToInput(editing.amount) : "");
+  const group = editing?.split && splitGroup && splitGroup.length > 0 ? splitGroup : null;
+  const [amount, setAmount] = useState(
+    group ? amountToInput(group.reduce((sum, t) => sum + t.amount, 0)) : editing ? amountToInput(editing.amount) : "");
+  // Divisão em categorias (null = uma categoria só).
+  const [split, setSplit] = useState<SplitRow[] | null>(group
+    ? [...group].sort((a, b) => b.amount - a.amount).map(t => ({ key: t.id, categoryId: t.categoryId, amount: amountToInput(t.amount) }))
+    : null);
   const [categoryId, setCategoryId] = useState(editing?.categoryId ?? firstOf("expense"));
   const [accountId, setAccountId] = useState<string>((editing ? editing.accountId : defaultAccountId) ?? "");
   const [date, setDate] = useState(editing?.date ?? defaultDate);
@@ -113,14 +128,57 @@ export default function TransactionModal({
   const [installments, setInstallments] = useState(1);
   const onCard = accounts.find(a => a.id === accountId)?.kind === "card";
   // Parcelar: só despesa nova no cartão, e não junto com "repetir todo mês".
-  const canSplit = !editing && kind === "expense" && onCard && !repeat && !!onSaveInstallments;
+  const canSplit = !editing && kind === "expense" && onCard && !repeat && !split && !!onSaveInstallments;
   const parts = canSplit ? installments : 1;
   const preview = parseAmount(amount);
 
   const options = sortCategories(categories.filter(c => c.kind === kind));
+  // Dividir em categorias: não junto com parcelas nem com "repetir todo mês".
+  const canDivide = !!onSaveSplit && !(repeat && !editing) && parts === 1 && !editing?.installment && options.length >= 2;
+
+  // Valores da divisão: uma linha sem valor fica com o que falta.
+  const splitTotal = parseAmount(amount);
+  const splitView = useMemo(() => {
+    if (!split) return null;
+    const values = split.map(r => (r.amount.trim() ? parseAmount(r.amount) : null));
+    const blanks = split.filter(r => !r.amount.trim()).length;
+    const typed = values.filter((v): v is number => v !== null);
+    const left = splitTotal === null ? null : splitRemainder(splitTotal, typed);
+    const fill = blanks === 1 && left !== null && left > 0 ? left : null;
+    const filled = split.map((r, i) => (r.amount.trim() ? values[i] : fill));
+    const remainder = splitTotal === null ? null : splitRemainder(splitTotal, filled.filter((v): v is number => v !== null));
+    return { fill, filled, remainder, complete: filled.every(v => v !== null) };
+  }, [split, splitTotal]);
+
+  function startSplit() {
+    const second = options.find(c => c.id !== categoryId)?.id ?? "";
+    setSplit([{ key: crypto.randomUUID(), categoryId, amount: "" }, { key: crypto.randomUUID(), categoryId: second, amount: "" }]);
+    setPicked(true);
+    setAuto(null);
+    setNewCategory(null);
+    setInstallments(1);
+    setError("");
+  }
+  function stopSplit() {
+    if (split?.[0]?.categoryId) setCategoryId(split[0].categoryId);
+    setSplit(null);
+    setError("");
+  }
+  function changeRow(key: string, patch: Partial<SplitRow>) {
+    setSplit(rows => rows && rows.map(r => (r.key === key ? { ...r, ...patch } : r)));
+    setError("");
+  }
+  function addRow() {
+    setSplit(rows => {
+      if (!rows) return rows;
+      const unused = options.find(c => !rows.some(r => r.categoryId === c.id))?.id ?? "";
+      return [...rows, { key: crypto.randomUUID(), categoryId: unused, amount: "" }];
+    });
+  }
 
   function changeKind(next: Kind) {
     setKind(next);
+    setSplit(null);
     setCategoryId(firstOf(next));
     setNewCategory(null);
   }
@@ -152,7 +210,23 @@ export default function TransactionModal({
     const numeric = parseAmount(amount);
     if (!title.trim()) { setError("Informe uma descrição."); return; }
     if (numeric === null) { setError("Informe um valor válido maior que zero. Ex.: 1.234,56"); return; }
-    if (!categoryId) { setError("Escolha uma categoria."); return; }
+    if (!split && !categoryId) { setError("Escolha uma categoria."); return; }
+    let splitParts: SplitInput["parts"] | null = null;
+    if (split && splitView) {
+      if (split.some(r => !r.categoryId)) { setError("Escolha a categoria de cada parte."); return; }
+      if (new Set(split.map(r => r.categoryId)).size !== split.length) { setError("Cada categoria só pode aparecer uma vez na divisão."); return; }
+      if (split.some(r => r.amount.trim() && parseAmount(r.amount) === null)) { setError("Confira os valores da divisão. Ex.: 89,90"); return; }
+      if (!splitView.complete) { setError("Informe o valor de cada categoria (pode deixar só uma em branco para ficar com o resto)."); return; }
+      if (splitView.remainder !== 0) {
+        const sum = numeric - (splitView.remainder ?? 0);
+        setError(`A soma das categorias (${money(sum)}) precisa ser igual ao total (${money(numeric)}).`);
+        return;
+      }
+      splitParts = split.map((r, i) => ({ categoryId: r.categoryId, amount: splitView.filled[i]! }));
+    } else if (editing?.split) {
+      // Desfazer a divisão: a compra volta a ser um lançamento só.
+      splitParts = [{ categoryId, amount: numeric }];
+    }
     setBusy("save");
     setError("");
     if (!editing && repeat) {
@@ -170,7 +244,10 @@ export default function TransactionModal({
       if (receipt.kind === "new") uploaded = await receipts.upload(receipt.blob);
       const receiptPath = receipt.kind === "new" ? uploaded : receipt.kind === "saved" ? receipt.path : null;
       const input = { title: title.trim(), categoryId, date, amount: numeric, kind, accountId: accountId || null, receipt: receiptPath };
-      if (parts > 1 && onSaveInstallments) await onSaveInstallments(input, parts);
+      if (splitParts && onSaveSplit) {
+        const replaceIds = group ? group.map(t => t.id) : editing ? [editing.id] : [];
+        await onSaveSplit({ title: input.title, date, kind, accountId: input.accountId, receipt: receiptPath, parts: splitParts, replaceIds });
+      } else if (parts > 1 && onSaveInstallments) await onSaveInstallments(input, parts);
       else await onSave({ ...input, id: editing?.id });
     } catch (err) {
       // O lançamento não foi salvo: a foto enviada agora ficaria solta.
@@ -182,11 +259,16 @@ export default function TransactionModal({
 
   async function remove() {
     if (!editing) return;
-    if (!window.confirm(`Excluir "${editing.title}"? Essa ação não pode ser desfeita.`)) return;
+    const whole = group && editing.split && onDeleteSplit;
+    const question = whole
+      ? `Excluir a compra "${editing.title}" inteira (${group.length} categorias)? Essa ação não pode ser desfeita.`
+      : `Excluir "${editing.title}"? Essa ação não pode ser desfeita.`;
+    if (!window.confirm(question)) return;
     setBusy("delete");
     setError("");
     try {
-      await onDelete(editing);
+      if (whole) await onDeleteSplit(editing.split!);
+      else await onDelete(editing);
     } catch (err) {
       setError(messageOf(err));
       setBusy("");
@@ -246,7 +328,7 @@ export default function TransactionModal({
           </p>
         )}
         <div className={accounts.length > 0 ? "form-two" : undefined}>
-          <label>Valor (R$)
+          <label>{split ? "Valor total (R$)" : "Valor (R$)"}
             <input required inputMode="decimal" value={amount} onChange={e => { setAmount(e.target.value); setError(""); }} placeholder="0,00" />
           </label>
           {accounts.length > 0 && (
@@ -259,8 +341,8 @@ export default function TransactionModal({
           )}
         </div>
 
-        <div className="form-two">
-          {newCategory === null ? (
+        <div className={split ? undefined : "form-two"}>
+          {split ? null : newCategory === null ? (
             <label>Categoria
               <select value={categoryId} onChange={e => {
                 if (e.target.value === NEW_CATEGORY) { setNewCategory(""); setError(""); }
@@ -285,6 +367,42 @@ export default function TransactionModal({
             <input type="date" required value={date} onChange={e => setDate(e.target.value)} />
           </label>
         </div>
+        {canDivide && !split && newCategory === null && (
+          <button type="button" className="link-button split-start" onClick={startSplit}><Split size={13} /> Dividir em categorias</button>
+        )}
+        {split && splitView && (
+          <fieldset className="split-box">
+            <legend>Dividir em categorias</legend>
+            {split.map((r, i) => (
+              <div className="split-row" key={r.key}>
+                <select aria-label={`Categoria ${i + 1}`} value={r.categoryId} onChange={e => changeRow(r.key, { categoryId: e.target.value })}>
+                  {!r.categoryId && <option value="">Escolha</option>}
+                  {options.map(c => (
+                    <option key={c.id} value={c.id} disabled={c.id !== r.categoryId && split.some(o => o.categoryId === c.id)}>{c.name}</option>
+                  ))}
+                </select>
+                <input aria-label={`Valor da categoria ${i + 1}`} inputMode="decimal" value={r.amount}
+                  placeholder={!r.amount.trim() && splitView.fill !== null ? amountToInput(splitView.fill) : "0,00"}
+                  onChange={e => changeRow(r.key, { amount: e.target.value })} />
+                <button type="button" className="icon-button" aria-label={`Remover categoria ${i + 1}`} disabled={split.length <= 2}
+                  onClick={() => setSplit(rows => rows && rows.filter(x => x.key !== r.key))}><X size={15} /></button>
+              </div>
+            ))}
+            <div className="split-foot">
+              {split.length < Math.min(MAX_SPLIT, options.length) && (
+                <button type="button" className="text-button" onClick={addRow}><Plus size={12} /> Adicionar categoria</button>
+              )}
+              <button type="button" className="text-button split-stop" onClick={stopSplit}>Não dividir</button>
+            </div>
+            <p className={`split-status${splitView.remainder === 0 && splitView.complete ? " ok" : splitView.remainder !== null && splitView.remainder < 0 ? " over" : ""}`} role="status">
+              {splitTotal === null ? "Informe o valor total para dividir."
+                : splitView.remainder === 0 && splitView.complete ? <><CircleCheck size={13} /> Tudo distribuído</>
+                : splitView.remainder !== null && splitView.remainder < 0 ? `Passou ${money(-splitView.remainder)} do total`
+                : `Falta distribuir ${money(splitView.remainder ?? 0)}`}
+              {splitView.fill !== null && splitView.remainder === 0 && <small>A parte em branco fica com {money(splitView.fill)}.</small>}
+            </p>
+          </fieldset>
+        )}
 
         {canSplit && (
           <label className="installments-field">Parcelas
@@ -302,7 +420,7 @@ export default function TransactionModal({
             <span>{parts} parcelas, uma por mês a partir de {new Date(`${date}T12:00:00`).toLocaleDateString("pt-BR")}. Cada uma conta como despesa no seu mês e entra na fatura certa.</span>
           </p>
         )}
-        {!editing && parts === 1 && (
+        {!editing && parts === 1 && !split && (
           <label className="repeat-toggle">
             <input type="checkbox" checked={repeat} onChange={e => setRepeat(e.target.checked)} />
             <span><b><Repeat size={13} /> Repetir todo mês</b>
@@ -321,6 +439,11 @@ export default function TransactionModal({
             </span>
           </p>
         )}
+        {group && split && (
+          <p className="recurring-note"><Split size={13} />
+            <span>Compra dividida em <b>{group.length} categorias</b>. As alterações valem para a compra inteira.</span>
+          </p>
+        )}
         {editing && rule && (
           <p className="recurring-note"><Repeat size={13} />
             <span>Lançado automaticamente: <b>{rule.title}</b>, todo dia {rule.day}. Alterar aqui muda só este mês.
@@ -336,7 +459,7 @@ export default function TransactionModal({
         </button>
         {editing ? (
           <button type="button" className="danger-button" onClick={remove} disabled={!!busy}>
-            <Trash2 size={15} /> {busy === "delete" ? "Excluindo..." : "Excluir lançamento"}
+            <Trash2 size={15} /> {busy === "delete" ? "Excluindo..." : group ? "Excluir compra inteira" : "Excluir lançamento"}
           </button>
         ) : (
           !repeat && <p className="form-note">Depois de salvar, toque no lançamento para editar ou excluir.</p>

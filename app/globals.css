@@ -382,3 +382,16 @@ button.transaction-row:hover{background:#f6faf7}button.transaction-row:focus-vis
 .search-clear{border:0;background:transparent;color:#9aa49e;padding:4px;display:grid;place-items:center;border-radius:6px;flex-shrink:0}.search-clear:hover{color:#536158;background:#f2f5f3}
 .search-help{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 8px;font-size:11px;line-height:1.5;color:#7c8983}.search-help b{color:#536158;font-weight:700}
 .search-tag{background:#edf7f1;color:var(--green-dark);border-radius:999px;padding:3px 9px;font-weight:700;font-size:10px}
+.row-split{vertical-align:-1px;margin-left:5px;color:#7c8983}
+.split-start{display:inline-flex;align-items:center;gap:5px;margin:-4px 0 14px}
+.split-box{border:1px solid var(--line);border-radius:12px;padding:12px 12px 10px;margin:0 0 14px;min-width:0;display:grid;gap:8px}
+.split-box legend{font-size:11px;font-weight:700;color:#536158;padding:0 4px}
+.split-row{display:grid;grid-template-columns:minmax(0,1fr) 112px 37px;gap:8px;align-items:center}
+.modal .split-row input,.modal .split-row select{height:38px}
+.split-row .icon-button:disabled{opacity:.35;cursor:default}
+.split-foot{display:flex;justify-content:space-between;align-items:center;gap:8px}.split-foot .text-button{display:inline-flex;align-items:center;gap:4px}
+.split-stop{color:#7c8983!important;margin-left:auto}
+.split-status{margin:0;font-size:11px;color:#b07a1e;display:flex;align-items:center;gap:5px;flex-wrap:wrap}.split-status.ok{color:var(--green)}.split-status.over{color:#b4523f}.split-status small{color:#7c8983;font-size:11px;flex-basis:100%}
+@media(max-width:420px){.split-row{grid-template-columns:minmax(0,1fr) 96px 37px}}
+/* Modais altos (ex.: compra dividida no celular): o fundo rola; centralizado quando cabe. */
+.modal-backdrop{display:flex;overflow-y:auto;overscroll-behavior:contain}.modal-backdrop>*{margin:auto;flex-shrink:0}

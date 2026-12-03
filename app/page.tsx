@@ -3,14 +3,14 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarRange, ChevronLeft, ChevronRight, Download, FileText, SlidersHorizontal, Home as HomeIcon, Paperclip, Bell, FileUp,
-  Landmark, LayoutDashboard, LogOut, PiggyBank, Plus, Repeat, Search, Sparkles, Tags, TrendingUp, Wallet, X,
+  Landmark, LayoutDashboard, LogOut, PiggyBank, Plus, Repeat, Search, Sparkles, Split, Tags, TrendingUp, Wallet, X,
 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import { authLinkError, hasSupabaseConfig, openedFromRecoveryLink, supabase } from "@/lib/supabase";
 import {
   ALL, NO_FILTERS, accountBalances, byDateDesc, cardStatement, countFilters, currentMonth, greetingFor, money, matchesFilters, monthEnd, monthLabel, monthName, shiftMonth, sumBy, todayLocal,
   type Account, type AccountInput, type Category, type CategoryPatch, type Goal, type GoalEntry, type GoalInput, type Kind, type ListFilters, type Period, type RecurringInput, type RecurringPatch, type RecurringRule,
-  type Transaction, type TransactionInput, type Transfer, type TransferInput,
+  type SplitInput, type Transaction, type TransactionInput, type Transfer, type TransferInput,
 } from "@/lib/finance";
 import { localStore, supabaseStore, type Store } from "@/lib/store";
 import AuthScreen, { NewPasswordScreen } from "@/app/components/AuthScreen";
@@ -208,7 +208,7 @@ export default function Home() {
       (!accountFilter || t.accountId === accountFilter) &&
       matchesFilters(t.kind, t.amount, t.date, filters) &&
       matchSearch(parsedSearch, {
-        text: `${t.title} ${nameOf(t.categoryId)} ${t.accountId ? accountLabel(t.accountId) : ""} ${t.installment ? `parcela ${t.installment.number}/${t.installment.total}` : ""}`,
+        text: `${t.title} ${nameOf(t.categoryId)} ${t.accountId ? accountLabel(t.accountId) : ""} ${t.installment ? `parcela ${t.installment.number}/${t.installment.total}` : ""} ${t.split ? "dividida" : ""}`,
         kind: t.kind, amount: t.amount, date: t.date,
       }))
     .map(t => ({ type: "tx", t }));
@@ -328,6 +328,23 @@ export default function Home() {
     setTransactions(prev => [...created, ...prev].sort(byDateDesc));
     setForm(null);
     if (period !== ALL && !input.date.startsWith(period)) changePeriod(input.date.slice(0, 7));
+  }
+
+  async function saveSplit(input: SplitInput) {
+    const created = await store.saveSplit(input);
+    const replaced = new Set(input.replaceIds);
+    const remaining = [...created, ...transactions.filter(t => !replaced.has(t.id))];
+    releaseReceipts(transactions.filter(t => replaced.has(t.id)).map(t => t.receipt), remaining);
+    setTransactions(prev => [...created, ...prev.filter(t => !replaced.has(t.id))].sort(byDateDesc));
+    setForm(null);
+    if (period !== ALL && !input.date.startsWith(period)) changePeriod(input.date.slice(0, 7));
+  }
+
+  async function deleteSplit(group: string) {
+    await store.deleteSplit(group);
+    setTransactions(prev => prev.filter(t => t.split !== group));
+    releaseReceipts(transactions.filter(t => t.split === group).map(t => t.receipt), transactions.filter(t => t.split !== group));
+    setForm(null);
   }
 
   async function deleteInstallments(group: string) {
@@ -602,7 +619,7 @@ export default function Home() {
                     return (
                     <button type="button" className="transaction-row" key={t.id} onClick={() => setForm(t)} title="Editar ou excluir">
                       <div className={`transaction-symbol ${t.kind}`}>{t.kind === "income" ? <ArrowDownLeft size={18}/> : <ArrowUpRight size={18}/>}</div>
-                      <div className="transaction-info"><b>{t.title}{t.installment && <span className="row-installment"> {t.installment.number}/{t.installment.total}</span>}{t.receipt && <Paperclip size={11} className="row-receipt" aria-label="Com comprovante" />}</b><span>{t.recurringId && <Repeat size={10} className="row-repeat" aria-label="Recorrente" />}{nameOf(t.categoryId)}{t.accountId && accountNames.has(t.accountId) && <> · {accountNames.get(t.accountId)}</>} · {new Date(`${t.date}T12:00:00`).toLocaleDateString("pt-BR")}</span></div>
+                      <div className="transaction-info"><b>{t.title}{t.installment && <span className="row-installment"> {t.installment.number}/{t.installment.total}</span>}{t.split && <Split size={11} className="row-split" aria-label="Parte de uma compra dividida" />}{t.receipt && <Paperclip size={11} className="row-receipt" aria-label="Com comprovante" />}</b><span>{t.recurringId && <Repeat size={10} className="row-repeat" aria-label="Recorrente" />}{nameOf(t.categoryId)}{t.accountId && accountNames.has(t.accountId) && <> · {accountNames.get(t.accountId)}</>} · {new Date(`${t.date}T12:00:00`).toLocaleDateString("pt-BR")}</span></div>
                       <strong className={t.kind === "income" ? "amount-in" : "amount-out"}>{t.kind === "income" ? "+" : "−"} {money(t.amount)}</strong>
                     </button>
                     );
@@ -664,6 +681,9 @@ export default function Home() {
           onSaveRecurring={saveRecurring}
           onSaveInstallments={saveInstallments}
           onDeleteInstallments={deleteInstallments}
+          splitGroup={typeof form !== "string" && form.split ? transactions.filter(t => t.split === form.split) : null}
+          onSaveSplit={saveSplit}
+          onDeleteSplit={deleteSplit}
           accounts={accounts}
           defaultAccountId={defaultAccountId}
           categories={categories}

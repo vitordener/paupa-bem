@@ -985,4 +985,28 @@ html[data-theme="dark"] .search-tag {
     background: #222925;
     color: var(--green-dark)
 }
+html[data-theme="dark"] .row-split {
+    color: #94a29c
+}
+html[data-theme="dark"] .split-box {
+    border: 1px solid var(--line)
+}
+html[data-theme="dark"] .split-box legend {
+    color: #b0c0b6
+}
+html[data-theme="dark"] .split-stop {
+    color: #94a29c !important
+}
+html[data-theme="dark"] .split-status {
+    color: #c9913c
+}
+html[data-theme="dark"] .split-status.ok {
+    color: var(--green)
+}
+html[data-theme="dark"] .split-status.over {
+    color: #f48b76
+}
+html[data-theme="dark"] .split-status small {
+    color: #94a29c
+}
 html[data-theme="dark"]{--bg:#121413}
