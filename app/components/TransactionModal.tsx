@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Plus, Repeat, Trash2, X } from "lucide-react";
 import {
   amountToInput, parseAmount, sortCategories,
-  type Category, type Kind, type RecurringInput, type RecurringRule, type Transaction, type TransactionInput,
+  type Account, type Category, type Kind, type RecurringInput, type RecurringRule, type Transaction, type TransactionInput,
 } from "@/lib/finance";
 import { StoreError } from "@/lib/store";
 
@@ -13,8 +13,11 @@ const messageOf = (e: unknown) => (e instanceof StoreError ? e.message : "Não f
 
 export default function TransactionModal({
   editing, categories, defaultDate, onSave, onSaveRecurring, onDelete, onCreateCategory, onClose,
-  initialRepeat = false, rule = null, onOpenRecurring,
+  initialRepeat = false, rule = null, onOpenRecurring, accounts = [], defaultAccountId = null,
 }: {
+  accounts?: Account[];
+  /** Conta sugerida para lançamentos novos. */
+  defaultAccountId?: string | null;
   editing: Transaction | null;
   categories: Category[];
   defaultDate: string;
@@ -34,6 +37,7 @@ export default function TransactionModal({
   const [title, setTitle] = useState(editing?.title ?? "");
   const [amount, setAmount] = useState(editing ? amountToInput(editing.amount) : "");
   const [categoryId, setCategoryId] = useState(editing?.categoryId ?? firstOf("expense"));
+  const [accountId, setAccountId] = useState<string>((editing ? editing.accountId : defaultAccountId) ?? "");
   const [date, setDate] = useState(editing?.date ?? defaultDate);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<"" | "save" | "delete" | "category">("");
@@ -80,10 +84,10 @@ export default function TransactionModal({
     setError("");
     try {
       if (!editing && repeat) {
-        await onSaveRecurring({ title: title.trim(), categoryId, amount: numeric, kind, day: repeatDay, startMonth: date.slice(0, 7) });
+        await onSaveRecurring({ title: title.trim(), categoryId, amount: numeric, kind, day: repeatDay, startMonth: date.slice(0, 7), accountId: accountId || null });
         return;
       }
-      await onSave({ id: editing?.id, title: title.trim(), categoryId, date, amount: numeric, kind });
+      await onSave({ id: editing?.id, title: title.trim(), categoryId, date, amount: numeric, kind, accountId: accountId || null });
     } catch (err) {
       setError(messageOf(err));
       setBusy("");
@@ -122,9 +126,19 @@ export default function TransactionModal({
         <label>Descrição
           <input required value={title} onChange={e => setTitle(e.target.value)} placeholder="Ex.: Supermercado" />
         </label>
-        <label>Valor (R$)
-          <input required inputMode="decimal" value={amount} onChange={e => { setAmount(e.target.value); setError(""); }} placeholder="0,00" />
-        </label>
+        <div className={accounts.length > 0 ? "form-two" : undefined}>
+          <label>Valor (R$)
+            <input required inputMode="decimal" value={amount} onChange={e => { setAmount(e.target.value); setError(""); }} placeholder="0,00" />
+          </label>
+          {accounts.length > 0 && (
+            <label>Conta
+              <select value={accountId} onChange={e => setAccountId(e.target.value)}>
+                {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+                <option value="">Sem conta</option>
+              </select>
+            </label>
+          )}
+        </div>
 
         <div className="form-two">
           {newCategory === null ? (

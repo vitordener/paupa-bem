@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Check, Pencil, Plus, Repeat, Trash2, X } from "lucide-react";
 import {
   amountToInput, money, nextOccurrence, parseAmount, sortCategories,
-  type Category, type RecurringPatch, type RecurringRule,
+  type Account, type Category, type RecurringPatch, type RecurringRule,
 } from "@/lib/finance";
 import { StoreError } from "@/lib/store";
 
@@ -13,8 +13,9 @@ const formatDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateStri
 
 /** Janela com as regras de lançamentos mensais: editar ou parar de repetir. */
 export default function RecurringManager({
-  rules, categories, focusId = null, onUpdate, onDelete, onCreate, onClose,
+  rules, categories, accounts = [], focusId = null, onUpdate, onDelete, onCreate, onClose,
 }: {
+  accounts?: Account[];
   rules: RecurringRule[];
   categories: Category[];
   /** Abre já editando esta regra. */
@@ -28,13 +29,14 @@ export default function RecurringManager({
   const names = new Map(categories.map(c => [c.id, c.name]));
   const focused = rules.find(r => r.id === focusId) ?? null;
   const [editingId, setEditingId] = useState<string | null>(focused?.id ?? null);
-  const [form, setForm] = useState(() => focused ? toForm(focused) : { title: "", amount: "", day: "1", categoryId: "" });
+  const [form, setForm] = useState(() => focused ? toForm(focused) : { title: "", amount: "", day: "1", categoryId: "", accountId: "" });
+  const accountNames = new Map(accounts.map(a => [a.id, a.name]));
   const [stoppingId, setStoppingId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   function toForm(r: RecurringRule) {
-    return { title: r.title, amount: amountToInput(r.amount), day: String(r.day), categoryId: r.categoryId };
+    return { title: r.title, amount: amountToInput(r.amount), day: String(r.day), categoryId: r.categoryId, accountId: r.accountId ?? "" };
   }
 
   const sorted = [...rules].sort((a, b) => (a.kind === b.kind ? a.day - b.day || a.title.localeCompare(b.title) : a.kind === "income" ? -1 : 1));
@@ -59,7 +61,7 @@ export default function RecurringManager({
     if (!form.title.trim()) { setError("Informe uma descrição."); return; }
     if (amount === null) { setError("Informe um valor válido maior que zero. Ex.: 1.500,00"); return; }
     if (!Number.isInteger(day) || day < 1 || day > 31) { setError("O dia precisa ser de 1 a 31."); return; }
-    if (await run(() => onUpdate(rule.id, { title: form.title, amount, day, categoryId: form.categoryId }))) setEditingId(null);
+    if (await run(() => onUpdate(rule.id, { title: form.title, amount, day, categoryId: form.categoryId, accountId: form.accountId || null }))) setEditingId(null);
   }
 
   return (
@@ -90,7 +92,7 @@ export default function RecurringManager({
                       <span className={`rm-icon ${r.kind}`} aria-hidden="true"><Repeat size={14} /></span>
                       <div className="cm-info">
                         <b>{r.title}</b>
-                        <span>{r.kind === "income" ? "+" : "−"} <b className="cm-limit">{money(r.amount)}</b> · todo dia {r.day} · {names.get(r.categoryId) ?? "Sem categoria"}</span>
+                        <span>{r.kind === "income" ? "+" : "−"} <b className="cm-limit">{money(r.amount)}</b> · todo dia {r.day} · {names.get(r.categoryId) ?? "Sem categoria"}{r.accountId && accountNames.has(r.accountId) && <> · {accountNames.get(r.accountId)}</>}</span>
                         <span>Próximo: {formatDate(nextOccurrence(r))}</span>
                       </div>
                       <button type="button" className="icon-button" aria-label={`Editar ${r.title}`}
@@ -110,6 +112,14 @@ export default function RecurringManager({
                           {options.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                         </select>
                       </label>
+                      {accounts.length > 0 && (
+                        <label>Conta
+                          <select value={form.accountId} onChange={e => setForm({ ...form, accountId: e.target.value })}>
+                            {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+                            <option value="">Sem conta</option>
+                          </select>
+                        </label>
+                      )}
                       <div className="cm-confirm-actions">
                         <button type="button" className="text-button" onClick={() => setEditingId(null)} disabled={busy}>Cancelar</button>
                         <button type="submit" className="primary-button" disabled={busy}><Check size={14} /> Salvar</button>

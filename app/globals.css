@@ -136,3 +136,14 @@ button.transaction-row:hover{background:#f6faf7}button.transaction-row:focus-vis
 .goal-history strong{font-size:12px;white-space:nowrap;margin-right:4px}
 .goal-confirm{margin-top:12px;padding:12px;border-radius:9px;background:#fff8f6}
 .goal-line .budget-pct{font-size:10px}.goal-summary .budget-pct{font-size:12px;font-weight:600}
+.account-row{grid-template-columns:auto 1fr auto;align-items:center;gap:10px}
+.account-row:hover{background:#f4f8f5}
+.account-row.selected{background:#edf7f1}
+.account-icon{width:30px;height:30px;border-radius:9px;background:#edf7f1;color:var(--green);display:grid;place-items:center;flex-shrink:0}
+.account-balance{display:flex;align-items:center;gap:4px;font-size:13px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--ink)}
+.negative-text{color:#b42f30!important}
+.account-note{margin:10px 0 0;font-size:10px;line-height:1.5;color:#7c8983}
+.am-new{display:grid;margin-bottom:14px}
+.am-new label{margin-bottom:8px}
+.am-new .primary-button{justify-self:start}
+.am-hint{margin:0 0 10px;font-size:11px;line-height:1.5;color:#7c8983}

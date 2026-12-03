@@ -2,7 +2,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   DEFAULT_CATEGORIES, dueOccurrences, normalizeName, todayLocal,
-  type Category, type CategoryPatch, type Goal, type GoalEntry, type GoalInput, type Kind, type RecurringInput, type RecurringPatch, type RecurringRule,
+  type Account, type AccountInput, type Category, type CategoryPatch, type Goal, type GoalEntry, type GoalInput, type Kind, type RecurringInput, type RecurringPatch, type RecurringRule,
   type Transaction, type TransactionInput,
 } from "@/lib/finance";
 
@@ -28,10 +28,15 @@ export interface Store {
   /** Guarda (valor positivo) ou retira (negativo) dinheiro de uma meta. */
   addGoalEntry(goalId: string, amount: number, date: string): Promise<GoalEntry>;
   deleteGoalEntry(id: string): Promise<void>;
+  createAccount(input: AccountInput): Promise<Account>;
+  updateAccount(id: string, input: AccountInput): Promise<Account>;
+  /** Exclui a conta; os lançamentos dela ficam "sem conta". */
+  deleteAccount(id: string): Promise<void>;
 }
 
 export type LoadedData = {
   categories: Category[]; transactions: Transaction[]; recurring: RecurringRule[]; goals: Goal[]; goalEntries: GoalEntry[];
+  accounts: Account[];
 };
 
 /** Erro com mensagem pronta para mostrar ao usuário. */
@@ -40,21 +45,28 @@ export class StoreError extends Error {}
 const DUPLICATE = "Já existe uma categoria com esse nome.";
 const IN_USE = "Esta categoria tem lançamentos. Escolha para qual categoria movê-los.";
 const OFFLINE = "Não foi possível concluir agora. Verifique sua conexão e tente novamente.";
+const DUPLICATE_ACCOUNT = "Já existe uma conta com esse nome.";
 const OVERDRAWN = "Não dá para retirar mais do que está guardado na meta.";
 
 // ---------------------------------------------------------------- Supabase
 
-type TransactionRow = { id: string; description: string; category_id: string; date: string; amount: number | string; type: Kind; recurring_id: string | null };
+type TransactionRow = {
+  id: string; description: string; category_id: string; date: string; amount: number | string; type: Kind;
+  recurring_id: string | null; account_id: string | null;
+};
+type AccountRow = { id: string; name: string; opening_balance: number | string };
 type RecurringRow = {
   id: string; description: string; category_id: string; amount: number | string; type: Kind;
-  day_of_month: number; start_month: string; last_generated_month: string | null;
+  day_of_month: number; start_month: string; last_generated_month: string | null; account_id: string | null;
 };
 type GoalRow = { id: string; name: string; target_amount: number | string; deadline_month: string | null };
 type GoalEntryRow = { id: string; goal_id: string; amount: number | string; date: string };
 type CategoryRow = { id: string; name: string; kind: Kind; monthly_limit: number | string | null };
 
-const TX_COLUMNS = "id, description, category_id, date, amount, type, recurring_id";
-const RULE_COLUMNS = "id, description, category_id, amount, type, day_of_month, start_month, last_generated_month";
+const TX_COLUMNS = "id, description, category_id, date, amount, type, recurring_id, account_id";
+const RULE_COLUMNS = "id, description, category_id, amount, type, day_of_month, start_month, last_generated_month, account_id";
+const ACCOUNT_COLUMNS = "id, name, opening_balance";
+const fromAccountRow = (row: AccountRow): Account => ({ id: row.id, name: row.name, opening: Number(row.opening_balance) });
 const CAT_COLUMNS = "id, name, kind, monthly_limit";
 const GOAL_COLUMNS = "id, name, target_amount, deadline_month";
 const ENTRY_COLUMNS = "id, goal_id, amount, date";
@@ -69,12 +81,13 @@ const goalPayload = (input: GoalInput) => ({
 
 const fromRow = (row: TransactionRow): Transaction => ({
   id: row.id, title: row.description, categoryId: row.category_id, date: row.date, amount: Number(row.amount), kind: row.type,
-  recurringId: row.recurring_id,
+  recurringId: row.recurring_id, accountId: row.account_id,
 });
 
 const fromRuleRow = (row: RecurringRow): RecurringRule => ({
   id: row.id, title: row.description, categoryId: row.category_id, amount: Number(row.amount), kind: row.type,
   day: row.day_of_month, startMonth: row.start_month.slice(0, 7), lastGenerated: row.last_generated_month?.slice(0, 7) ?? null,
+  accountId: row.account_id,
 });
 
 const fromCategoryRow = (row: CategoryRow): Category => ({
@@ -122,14 +135,20 @@ export function supabaseStore(supabase: SupabaseClient): Store {
         .order("date", { ascending: false }).order("created_at", { ascending: false }).returns<GoalEntryRow[]>();
       if (entryError || !entries) fail(entryError);
 
+      const { data: accounts, error: accountError } = await supabase.from("accounts").select(ACCOUNT_COLUMNS).order("created_at").returns<AccountRow[]>();
+      if (accountError || !accounts) fail(accountError);
+
       return {
         categories: cats.map(fromCategoryRow), transactions, recurring: rules.map(fromRuleRow),
-        goals: goals.map(fromGoalRow), goalEntries: entries.map(fromEntryRow),
+        goals: goals.map(fromGoalRow), goalEntries: entries.map(fromEntryRow), accounts: accounts.map(fromAccountRow),
       };
     },
 
     async saveTransaction(input) {
-      const payload = { description: input.title, category_id: input.categoryId, date: input.date, amount: input.amount, type: input.kind };
+      const payload = {
+        description: input.title, category_id: input.categoryId, date: input.date, amount: input.amount, type: input.kind,
+        account_id: input.accountId,
+      };
       const query = input.id
         ? supabase.from("transactions").update(payload).eq("id", input.id)
         : supabase.from("transactions").insert(payload);
@@ -168,7 +187,7 @@ export function supabaseStore(supabase: SupabaseClient): Store {
     async createRecurring(input) {
       const { error } = await supabase.from("recurring_transactions").insert({
         description: input.title.trim(), category_id: input.categoryId, amount: input.amount, type: input.kind,
-        day_of_month: input.day, start_month: `${input.startMonth}-01`,
+        day_of_month: input.day, start_month: `${input.startMonth}-01`, account_id: input.accountId,
       });
       if (error) fail(error);
     },
@@ -179,6 +198,7 @@ export function supabaseStore(supabase: SupabaseClient): Store {
       if (patch.categoryId !== undefined) changes.category_id = patch.categoryId;
       if (patch.amount !== undefined) changes.amount = patch.amount;
       if (patch.day !== undefined) changes.day_of_month = patch.day;
+      if (patch.accountId !== undefined) changes.account_id = patch.accountId;
       const { error } = await supabase.from("recurring_transactions").update(changes).eq("id", id);
       if (error) fail(error);
     },
@@ -218,13 +238,36 @@ export function supabaseStore(supabase: SupabaseClient): Store {
       if (error?.code === "23514") throw new StoreError("Não dá para excluir: o total guardado ficaria negativo por causa das retiradas.");
       if (error) fail(error);
     },
+
+    async createAccount(input) {
+      const { data, error } = await supabase.from("accounts").insert({ name: normalizeName(input.name), opening_balance: input.opening })
+        .select(ACCOUNT_COLUMNS).single<AccountRow>();
+      if (error?.code === "23505") throw new StoreError(DUPLICATE_ACCOUNT);
+      if (error || !data) fail(error);
+      return fromAccountRow(data);
+    },
+
+    async updateAccount(id, input) {
+      const { data, error } = await supabase.from("accounts").update({ name: normalizeName(input.name), opening_balance: input.opening })
+        .eq("id", id).select(ACCOUNT_COLUMNS).single<AccountRow>();
+      if (error?.code === "23505") throw new StoreError(DUPLICATE_ACCOUNT);
+      if (error || !data) fail(error);
+      return fromAccountRow(data);
+    },
+
+    async deleteAccount(id) {
+      const { error } = await supabase.from("accounts").delete().eq("id", id);
+      if (error) fail(error);
+    },
   };
 }
 
 // ---------------------------------------------------------------- Navegador (modo demonstração)
 
 const KEY = "poupabem-demo-v2";
-type LocalData = { categories: Category[]; transactions: Transaction[]; recurring: RecurringRule[]; goals: Goal[]; goalEntries: GoalEntry[] };
+type LocalData = {
+  categories: Category[]; transactions: Transaction[]; recurring: RecurringRule[]; goals: Goal[]; goalEntries: GoalEntry[]; accounts: Account[];
+};
 
 function demoData(): LocalData {
   const categories: Category[] = DEFAULT_CATEGORIES.map(c => ({ ...c, id: crypto.randomUUID(), monthlyLimit: null }));
@@ -234,11 +277,12 @@ function demoData(): LocalData {
     recurring: [],
     goals: [],
     goalEntries: [],
+    accounts: [],
     transactions: [
-      { id: crypto.randomUUID(), title: "Salário", categoryId: id("Salário", "income"), date: "2026-12-02", amount: 4800, kind: "income", recurringId: null },
-      { id: crypto.randomUUID(), title: "Supermercado", categoryId: id("Alimentação", "expense"), date: "2026-12-02", amount: 286.4, kind: "expense", recurringId: null },
-      { id: crypto.randomUUID(), title: "Internet", categoryId: id("Moradia", "expense"), date: "2026-12-01", amount: 109.9, kind: "expense", recurringId: null },
-      { id: crypto.randomUUID(), title: "Freelance", categoryId: id("Renda extra", "income"), date: "2026-11-29", amount: 650, kind: "income", recurringId: null },
+      { id: crypto.randomUUID(), title: "Salário", categoryId: id("Salário", "income"), date: "2026-12-02", amount: 4800, kind: "income", recurringId: null, accountId: null },
+      { id: crypto.randomUUID(), title: "Supermercado", categoryId: id("Alimentação", "expense"), date: "2026-12-02", amount: 286.4, kind: "expense", recurringId: null, accountId: null },
+      { id: crypto.randomUUID(), title: "Internet", categoryId: id("Moradia", "expense"), date: "2026-12-01", amount: 109.9, kind: "expense", recurringId: null, accountId: null },
+      { id: crypto.randomUUID(), title: "Freelance", categoryId: id("Renda extra", "income"), date: "2026-11-29", amount: 650, kind: "income", recurringId: null, accountId: null },
     ],
   };
 }
@@ -253,7 +297,9 @@ export function localStore(): Store {
     data.recurring ??= [];
     data.goals ??= [];
     data.goalEntries ??= [];
-    data.transactions = data.transactions.map(t => ({ ...t, recurringId: t.recurringId ?? null }));
+    data.accounts ??= [];
+    data.recurring = data.recurring.map(r => ({ ...r, accountId: r.accountId ?? null }));
+    data.transactions = data.transactions.map(t => ({ ...t, recurringId: t.recurringId ?? null, accountId: t.accountId ?? null }));
     return data;
   };
   const write = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* sem armazenamento: segue só na memória */ } };
@@ -270,7 +316,7 @@ export function localStore(): Store {
           if (!d.transactions.some(t => t.recurringId === rule.id && t.date === occ.date)) {
             d.transactions.push({
               id: crypto.randomUUID(), title: rule.title, categoryId: rule.categoryId, date: occ.date,
-              amount: rule.amount, kind: rule.kind, recurringId: rule.id,
+              amount: rule.amount, kind: rule.kind, recurringId: rule.id, accountId: rule.accountId,
             });
           }
           rule.lastGenerated = occ.month;
@@ -279,7 +325,7 @@ export function localStore(): Store {
       write();
       return {
         categories: [...d.categories], transactions: [...d.transactions], recurring: d.recurring.map(r => ({ ...r })),
-        goals: d.goals.map(g => ({ ...g })), goalEntries: [...d.goalEntries],
+        goals: d.goals.map(g => ({ ...g })), goalEntries: [...d.goalEntries], accounts: d.accounts.map(a => ({ ...a })),
       };
     },
     async saveTransaction(input) {
@@ -377,6 +423,32 @@ export function localStore(): Store {
       const total = d.goalEntries.filter(e => e.goalId === entry.goalId && e.id !== id).reduce((s, e) => s + e.amount, 0);
       if (total < -0.001) throw new StoreError("Não dá para excluir: o total guardado ficaria negativo por causa das retiradas.");
       d.goalEntries = d.goalEntries.filter(e => e.id !== id);
+      write();
+    },
+    async createAccount(input) {
+      const d = read();
+      const name = normalizeName(input.name);
+      if (d.accounts.some(a => a.name.toLowerCase() === name.toLowerCase())) throw new StoreError(DUPLICATE_ACCOUNT);
+      const account: Account = { id: crypto.randomUUID(), name, opening: input.opening };
+      d.accounts.push(account);
+      write();
+      return { ...account };
+    },
+    async updateAccount(id, input) {
+      const d = read();
+      const account = d.accounts.find(a => a.id === id);
+      if (!account) throw new StoreError(OFFLINE);
+      const name = normalizeName(input.name);
+      if (d.accounts.some(a => a.id !== id && a.name.toLowerCase() === name.toLowerCase())) throw new StoreError(DUPLICATE_ACCOUNT);
+      Object.assign(account, { name, opening: input.opening });
+      write();
+      return { ...account };
+    },
+    async deleteAccount(id) {
+      const d = read();
+      d.accounts = d.accounts.filter(a => a.id !== id);
+      d.transactions = d.transactions.map(t => (t.accountId === id ? { ...t, accountId: null } : t));
+      d.recurring = d.recurring.map(r => (r.accountId === id ? { ...r, accountId: null } : r));
       write();
     },
   };

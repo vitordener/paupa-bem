@@ -21,7 +21,30 @@ export type Transaction = {
   kind: Kind;
   /** Regra recorrente que gerou este lançamento (null = lançamento avulso). */
   recurringId: string | null;
+  /** Conta/carteira (null = sem conta). */
+  accountId: string | null;
 };
+
+/** Conta ou carteira (Nubank, dinheiro, poupança...). */
+export type Account = {
+  id: string;
+  name: string;
+  /** Saldo antes dos lançamentos registrados no PoupaBem. */
+  opening: number;
+};
+
+export type AccountInput = Omit<Account, "id">;
+
+/** Saldo de cada conta: saldo inicial + receitas − despesas (todo o histórico). */
+export function accountBalances(accounts: Account[], transactions: Transaction[]) {
+  const map = new Map(accounts.map(a => [a.id, a.opening]));
+  for (const t of transactions) {
+    if (!t.accountId || !map.has(t.accountId)) continue;
+    map.set(t.accountId, map.get(t.accountId)! + (t.kind === "income" ? t.amount : -t.amount));
+  }
+  for (const [id, v] of map) map.set(id, Math.round(v * 100) / 100);
+  return map;
+}
 
 export type TransactionInput = Omit<Transaction, "id" | "recurringId"> & { id?: string };
 
@@ -38,10 +61,11 @@ export type RecurringRule = {
   startMonth: string;
   /** Último mês já gerado (AAAA-MM) ou null. */
   lastGenerated: string | null;
+  accountId: string | null;
 };
 
-export type RecurringInput = Pick<RecurringRule, "title" | "categoryId" | "amount" | "kind" | "day" | "startMonth">;
-export type RecurringPatch = Partial<Pick<RecurringRule, "title" | "categoryId" | "amount" | "day">>;
+export type RecurringInput = Pick<RecurringRule, "title" | "categoryId" | "amount" | "kind" | "day" | "startMonth" | "accountId">;
+export type RecurringPatch = Partial<Pick<RecurringRule, "title" | "categoryId" | "amount" | "day" | "accountId">>;
 
 /** Meta de economia. */
 export type Goal = {
@@ -149,6 +173,18 @@ export function parseAmount(raw: string): number | null {
   if (!/^\d+(\.\d+)?$/.test(s)) return null;
   const value = Math.round(Number(s) * 100) / 100;
   return value > 0 ? value : null;
+}
+
+/** Valor que pode ser zero ou negativo (ex.: saldo inicial "-150,00"). Vazio = 0. */
+export function parseSignedAmount(raw: string): number | null {
+  const s = raw.replace(/R\$/gi, "").replace(/\s/g, "");
+  if (!s) return 0;
+  const negative = s.startsWith("-") || s.startsWith("−");
+  const rest = negative ? s.slice(1) : s;
+  if (/^0+([.,]0+)?$/.test(rest)) return 0;
+  const value = parseAmount(rest);
+  if (value === null) return null;
+  return negative ? -value : value;
 }
 
 export const byDateDesc = (a: Transaction, b: Transaction) => b.date.localeCompare(a.date);
