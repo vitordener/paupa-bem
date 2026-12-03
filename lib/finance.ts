@@ -25,13 +25,62 @@ export type Transaction = {
   accountId: string | null;
 };
 
-/** Conta ou carteira (Nubank, dinheiro, poupança...). */
+/** Conta ou carteira (Nubank, dinheiro, poupança...) ou cartão de crédito. */
 export type Account = {
   id: string;
   name: string;
-  /** Saldo antes dos lançamentos registrados no PoupaBem. */
+  /** Saldo antes dos lançamentos registrados no PoupaBem (num cartão, negativo = já devia). */
   opening: number;
+  kind: "account" | "card";
+  /** Só cartões: dia de fechamento e de vencimento da fatura. */
+  closingDay: number | null;
+  dueDay: number | null;
 };
+
+/** Situação do cartão hoje. Valores positivos = dinheiro devido. */
+export type CardStatement = {
+  /** Quanto deve no total. */
+  debt: number;
+  /** Compras da fatura aberta (ainda não fechou). */
+  openTotal: number;
+  /** Fechamento da fatura aberta e o vencimento dela. */
+  closesOn: string;
+  openDueOn: string;
+  /** Quanto falta pagar das faturas já fechadas (0 = em dia). */
+  dueAmount: number;
+  /** Vencimento da última fatura fechada. */
+  dueOn: string;
+  overdue: boolean;
+};
+
+/**
+ * Fatura do cartão. Uma compra entra na fatura que fecha depois da data dela
+ * (comprou no dia do fechamento → vai para a próxima). Pagamentos (transferências
+ * para o cartão) abatem primeiro as faturas fechadas.
+ */
+export function cardStatement(card: Account, balance: number, transactions: Transaction[], today: string): CardStatement {
+  const closing = card.closingDay ?? 1, due = card.dueDay ?? 10;
+  const month = today.slice(0, 7);
+  let closeMonth = month;
+  if (occurrenceDate(month, closing) <= today) closeMonth = shiftMonth(month, 1);
+  const closesOn = occurrenceDate(closeMonth, closing);
+  const lastClose = occurrenceDate(shiftMonth(closeMonth, -1), closing);
+  const dueMonthOf = (cm: string) => (due > closing ? cm : shiftMonth(cm, 1));
+  let open = 0, future = 0;
+  for (const t of transactions) {
+    if (t.accountId !== card.id || t.date < lastClose) continue;
+    const v = t.kind === "expense" ? t.amount : -t.amount;
+    if (t.date < closesOn) open += v; else future += v;
+  }
+  const r = (v: number) => Math.round(v * 100) / 100;
+  const debt = r(Math.max(0, -balance));
+  const dueAmount = r(Math.max(0, debt - Math.max(0, open) - Math.max(0, future)));
+  const dueOn = occurrenceDate(dueMonthOf(shiftMonth(closeMonth, -1)), due);
+  return {
+    debt, openTotal: r(Math.max(0, open)), closesOn, openDueOn: occurrenceDate(dueMonthOf(closeMonth), due),
+    dueAmount, dueOn, overdue: dueAmount > 0 && today > dueOn,
+  };
+}
 
 export type AccountInput = Omit<Account, "id">;
 

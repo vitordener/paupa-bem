@@ -178,3 +178,15 @@ button.transaction-row:hover{background:#f6faf7}button.transaction-row:focus-vis
 .evo-table td{text-align:right;padding:7px 8px;border-bottom:1px solid #f0f3f1;color:#25342b;white-space:nowrap}
 .evo-table th:first-child,.evo-table td:first-child{text-align:left}
 @media(max-width:760px){.evolution-panel .panel-heading{flex-direction:column;align-items:stretch;gap:12px}.evo-toggle{min-width:0}}
+.account-icon.card{background:#eef1fb;color:#5b6fb8}
+.account-group{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#9aa69f;margin:16px 8px 0}
+.card-sub{display:block;font-size:10px;font-weight:500;color:#7c8983;margin-top:2px}
+.card-debt-label{font-size:9px;font-weight:600;color:#7c8983;margin-left:4px;text-transform:uppercase;letter-spacing:.5px}
+.card-due{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 8px 6px 48px;padding:7px 10px;border-radius:8px;font-size:10px;font-weight:600}
+.card-due span{display:flex;align-items:center;gap:5px}
+.card-due svg{flex-shrink:0}
+.card-due.ok{background:#f2f8f4;color:#1d7a52}
+.card-due.pending{background:#fdf6e6;color:#8a5a00}
+.card-due.overdue{background:#fdeeee;color:#b42f30}
+.card-due b{font-weight:800}
+.card-due .chip{flex-shrink:0;background:#fff}

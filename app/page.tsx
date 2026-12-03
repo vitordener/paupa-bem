@@ -8,7 +8,7 @@ import {
 import type { Session } from "@supabase/supabase-js";
 import { authLinkError, hasSupabaseConfig, openedFromRecoveryLink, supabase } from "@/lib/supabase";
 import {
-  ALL, accountBalances, byDateDesc, currentMonth, greetingFor, money, monthLabel, monthName, shiftMonth, sumBy, todayLocal,
+  ALL, accountBalances, byDateDesc, cardStatement, currentMonth, greetingFor, money, monthLabel, monthName, shiftMonth, sumBy, todayLocal,
   type Account, type AccountInput, type Category, type CategoryPatch, type Goal, type GoalEntry, type GoalInput, type Kind, type Period, type RecurringInput, type RecurringPatch, type RecurringRule,
   type Transaction, type TransactionInput, type Transfer, type TransferInput,
 } from "@/lib/finance";
@@ -46,6 +46,8 @@ export default function Home() {
   const [transfers, setTransfers] = useState<Transfer[]>([]);
   // Transferência: null = fechada; "new" = nova; ou a transferência em edição.
   const [transferForm, setTransferForm] = useState<null | "new" | Transfer>(null);
+  // Pagamento de fatura: transferência já preenchida para o cartão.
+  const [payPrefill, setPayPrefill] = useState<null | { toId: string; amount: number; note: string }>(null);
   const [goalEntries, setGoalEntries] = useState<GoalEntry[]>([]);
   // Metas: formulário (null = fechado; "new" = nova; ou a meta em edição) e meta aberta (guardar/retirar).
   const [goalForm, setGoalForm] = useState<null | "new" | Goal>(null);
@@ -133,6 +135,11 @@ export default function Home() {
     return map;
   }, [goalEntries]);
   const balances = useMemo(() => accountBalances(accounts, transactions, transfers), [accounts, transactions, transfers]);
+  const statements = useMemo(() => {
+    const today = todayLocal();
+    return new Map(accounts.filter(a => a.kind === "card")
+      .map(a => [a.id, cardStatement(a, balances.get(a.id) ?? a.opening, transactions, today)]));
+  }, [accounts, balances, transactions]);
   const accountNames = useMemo(() => new Map(accounts.map(a => [a.id, a.name])), [accounts]);
   const accountUsage = useMemo(() => {
     const map = new Map<string, number>();
@@ -453,7 +460,8 @@ export default function Home() {
               </div>
             </div>
             <div className="side-stack">
-            {loaded && !loadError && <AccountsPanel accounts={accounts} balances={balances} unassigned={accounts.length ? unassigned : 0} selected={accountFilter} onSelect={changeAccountFilter} onManage={() => setAccountManager(true)} onTransfer={() => setTransferForm("new")} />}
+            {loaded && !loadError && <AccountsPanel accounts={accounts} balances={balances} statements={statements} unassigned={accounts.length ? unassigned : 0} selected={accountFilter} onSelect={changeAccountFilter} onManage={() => setAccountManager(true)} onTransfer={() => { setPayPrefill(null); setTransferForm("new"); }}
+              onPay={(card, amount) => { setPayPrefill({ toId: card.id, amount, note: `Fatura ${card.name}` }); setTransferForm("new"); }} />}
             {loaded && !loadError && <GoalsPanel goals={goals} savedBy={savedBy} month={currentMonth()} onOpen={g => setOpenGoalId(g.id)} onCreate={() => setGoalForm("new")} />}
             {now && <UpcomingPanel rules={recurring} names={categoryNames} today={todayLocal()} onManage={() => setRulesManager({ focusId: null })} />}
             <BudgetPanel
@@ -535,11 +543,12 @@ export default function Home() {
       )}
       {transferForm && (
         <TransferModal
-          key={transferForm === "new" ? "new" : transferForm.id}
+          key={transferForm === "new" ? `new-${payPrefill?.toId ?? ""}` : transferForm.id}
           editing={transferForm === "new" ? null : transferForm}
+          prefill={transferForm === "new" ? payPrefill : null}
           accounts={accounts}
           defaultFromId={defaultAccountId}
-          defaultDate={newTransactionDate}
+          defaultDate={payPrefill ? todayLocal() : newTransactionDate}
           onSave={saveTransfer}
           onDelete={deleteTransfer}
           onClose={() => setTransferForm(null)}

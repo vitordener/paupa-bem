@@ -7,6 +7,7 @@ import {
   type Account, type Category, type RecurringPatch, type RecurringRule,
 } from "@/lib/finance";
 import { StoreError } from "@/lib/store";
+import { AccountOptions } from "@/app/components/TransactionModal";
 
 const messageOf = (e: unknown) => (e instanceof StoreError ? e.message : "Não foi possível concluir agora. Tente novamente.");
 const formatDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("pt-BR");
@@ -115,7 +116,7 @@ export default function RecurringManager({
                       {accounts.length > 0 && (
                         <label>Conta
                           <select value={form.accountId} onChange={e => setForm({ ...form, accountId: e.target.value })}>
-                            {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+                            <AccountOptions accounts={accounts} />
                             <option value="">Sem conta</option>
                           </select>
                         </label>

@@ -60,7 +60,9 @@ type TransactionRow = {
 type TransferRow = {
   id: string; from_account_id: string | null; to_account_id: string | null; amount: number | string; date: string; note: string | null;
 };
-type AccountRow = { id: string; name: string; opening_balance: number | string };
+type AccountRow = {
+  id: string; name: string; opening_balance: number | string; kind: "account" | "card"; closing_day: number | null; due_day: number | null;
+};
 type RecurringRow = {
   id: string; description: string; category_id: string; amount: number | string; type: Kind;
   day_of_month: number; start_month: string; last_generated_month: string | null; account_id: string | null;
@@ -71,13 +73,19 @@ type CategoryRow = { id: string; name: string; kind: Kind; monthly_limit: number
 
 const TX_COLUMNS = "id, description, category_id, date, amount, type, recurring_id, account_id";
 const RULE_COLUMNS = "id, description, category_id, amount, type, day_of_month, start_month, last_generated_month, account_id";
-const ACCOUNT_COLUMNS = "id, name, opening_balance";
+const ACCOUNT_COLUMNS = "id, name, opening_balance, kind, closing_day, due_day";
 const TRANSFER_COLUMNS = "id, from_account_id, to_account_id, amount, date, note";
 const fromTransferRow = (row: TransferRow): Transfer => ({
   id: row.id, fromId: row.from_account_id, toId: row.to_account_id, amount: Number(row.amount), date: row.date, note: row.note,
 });
 const cleanNote = (note: string | null) => (note?.trim() ? note.trim().slice(0, 120) : null);
-const fromAccountRow = (row: AccountRow): Account => ({ id: row.id, name: row.name, opening: Number(row.opening_balance) });
+const fromAccountRow = (row: AccountRow): Account => ({
+  id: row.id, name: row.name, opening: Number(row.opening_balance), kind: row.kind, closingDay: row.closing_day, dueDay: row.due_day,
+});
+const accountPayload = (input: AccountInput) => ({
+  name: normalizeName(input.name), opening_balance: input.opening, kind: input.kind,
+  closing_day: input.kind === "card" ? input.closingDay : null, due_day: input.kind === "card" ? input.dueDay : null,
+});
 const CAT_COLUMNS = "id, name, kind, monthly_limit";
 const GOAL_COLUMNS = "id, name, target_amount, deadline_month";
 const ENTRY_COLUMNS = "id, goal_id, amount, date";
@@ -256,7 +264,7 @@ export function supabaseStore(supabase: SupabaseClient): Store {
     },
 
     async createAccount(input) {
-      const { data, error } = await supabase.from("accounts").insert({ name: normalizeName(input.name), opening_balance: input.opening })
+      const { data, error } = await supabase.from("accounts").insert(accountPayload(input))
         .select(ACCOUNT_COLUMNS).single<AccountRow>();
       if (error?.code === "23505") throw new StoreError(DUPLICATE_ACCOUNT);
       if (error || !data) fail(error);
@@ -264,7 +272,9 @@ export function supabaseStore(supabase: SupabaseClient): Store {
     },
 
     async updateAccount(id, input) {
-      const { data, error } = await supabase.from("accounts").update({ name: normalizeName(input.name), opening_balance: input.opening })
+      const { kind: _kind, ...changes } = accountPayload(input); // o tipo não muda depois de criado
+      void _kind;
+      const { data, error } = await supabase.from("accounts").update(changes)
         .eq("id", id).select(ACCOUNT_COLUMNS).single<AccountRow>();
       if (error?.code === "23505") throw new StoreError(DUPLICATE_ACCOUNT);
       if (error || !data) fail(error);
@@ -332,7 +342,7 @@ export function localStore(): Store {
     data.recurring ??= [];
     data.goals ??= [];
     data.goalEntries ??= [];
-    data.accounts ??= [];
+    data.accounts = (data.accounts ?? []).map(a => ({ ...a, kind: a.kind ?? "account", closingDay: a.closingDay ?? null, dueDay: a.dueDay ?? null }));
     data.transfers ??= [];
     data.recurring = data.recurring.map(r => ({ ...r, accountId: r.accountId ?? null }));
     data.transactions = data.transactions.map(t => ({ ...t, recurringId: t.recurringId ?? null, accountId: t.accountId ?? null }));
@@ -466,7 +476,10 @@ export function localStore(): Store {
       const d = read();
       const name = normalizeName(input.name);
       if (d.accounts.some(a => a.name.toLowerCase() === name.toLowerCase())) throw new StoreError(DUPLICATE_ACCOUNT);
-      const account: Account = { id: crypto.randomUUID(), name, opening: input.opening };
+      const account: Account = {
+        ...input, id: crypto.randomUUID(), name,
+        closingDay: input.kind === "card" ? input.closingDay : null, dueDay: input.kind === "card" ? input.dueDay : null,
+      };
       d.accounts.push(account);
       write();
       return { ...account };
@@ -477,7 +490,8 @@ export function localStore(): Store {
       if (!account) throw new StoreError(OFFLINE);
       const name = normalizeName(input.name);
       if (d.accounts.some(a => a.id !== id && a.name.toLowerCase() === name.toLowerCase())) throw new StoreError(DUPLICATE_ACCOUNT);
-      Object.assign(account, { name, opening: input.opening });
+      Object.assign(account, { name, opening: input.opening },
+        account.kind === "card" ? { closingDay: input.closingDay, dueDay: input.dueDay } : {});
       write();
       return { ...account };
     },

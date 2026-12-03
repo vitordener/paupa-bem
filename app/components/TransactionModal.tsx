@@ -131,9 +131,9 @@ export default function TransactionModal({
             <input required inputMode="decimal" value={amount} onChange={e => { setAmount(e.target.value); setError(""); }} placeholder="0,00" />
           </label>
           {accounts.length > 0 && (
-            <label>Conta
+            <label>{accounts.some(a => a.kind === "card") ? "Conta ou cartão" : "Conta"}
               <select value={accountId} onChange={e => setAccountId(e.target.value)}>
-                {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+                <AccountOptions accounts={accounts} />
                 <option value="">Sem conta</option>
               </select>
             </label>
@@ -197,5 +197,17 @@ export default function TransactionModal({
         )}
       </form>
     </div>
+  );
+}
+
+/** Opções de conta, com os cartões num grupo separado. */
+export function AccountOptions({ accounts }: { accounts: Account[] }) {
+  const plain = accounts.filter(a => a.kind !== "card"), cards = accounts.filter(a => a.kind === "card");
+  if (cards.length === 0) return <>{plain.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</>;
+  return (
+    <>
+      {plain.length > 0 && <optgroup label="Contas">{plain.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</optgroup>}
+      <optgroup label="Cartões de crédito">{cards.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</optgroup>
+    </>
   );
 }

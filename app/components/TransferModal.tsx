@@ -4,13 +4,16 @@ import { useState } from "react";
 import { ArrowDown, Trash2, X } from "lucide-react";
 import { amountToInput, parseAmount, type Account, type Transfer, type TransferInput } from "@/lib/finance";
 import { StoreError } from "@/lib/store";
+import { AccountOptions } from "@/app/components/TransactionModal";
 
 const messageOf = (e: unknown) => (e instanceof StoreError ? e.message : "Não foi possível concluir agora. Tente novamente.");
 
 /** Nova transferência entre contas, ou edição de uma existente. */
 export default function TransferModal({
-  editing, accounts, defaultFromId, defaultDate, onSave, onDelete, onClose,
+  editing, accounts, defaultFromId, defaultDate, onSave, onDelete, onClose, prefill = null,
 }: {
+  /** Pagamento de fatura: destino, valor e observação já preenchidos. */
+  prefill?: { toId: string; amount: number; note: string } | null;
   editing: Transfer | null;
   accounts: Account[];
   defaultFromId: string | null;
@@ -19,12 +22,15 @@ export default function TransferModal({
   onDelete: (t: Transfer) => Promise<void>;
   onClose: () => void;
 }) {
-  const initialFrom = editing ? editing.fromId ?? "" : defaultFromId ?? accounts[0]?.id ?? "";
+  // Sai de preferência de uma conta (não de um cartão).
+  const firstPlain = accounts.find(a => a.kind === "account" && a.id !== prefill?.toId)?.id;
+  const suggested = defaultFromId && defaultFromId !== prefill?.toId && accounts.find(a => a.id === defaultFromId)?.kind === "account" ? defaultFromId : null;
+  const initialFrom = editing ? editing.fromId ?? "" : suggested ?? firstPlain ?? accounts[0]?.id ?? "";
   const [fromId, setFromId] = useState(initialFrom);
-  const [toId, setToId] = useState(editing ? editing.toId ?? "" : accounts.find(a => a.id !== initialFrom)?.id ?? "");
-  const [amount, setAmount] = useState(editing ? amountToInput(editing.amount) : "");
+  const [toId, setToId] = useState(editing ? editing.toId ?? "" : prefill?.toId ?? accounts.find(a => a.id !== initialFrom)?.id ?? "");
+  const [amount, setAmount] = useState(editing ? amountToInput(editing.amount) : prefill ? amountToInput(prefill.amount) : "");
   const [date, setDate] = useState(editing?.date ?? defaultDate);
-  const [note, setNote] = useState(editing?.note ?? "");
+  const [note, setNote] = useState(editing?.note ?? prefill?.note ?? "");
   const [busy, setBusy] = useState<"" | "save" | "delete">("");
   const [error, setError] = useState("");
 
@@ -71,7 +77,7 @@ export default function TransferModal({
     <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
       <form className="modal" onSubmit={submit} aria-labelledby="tr-title">
         <div className="modal-head">
-          <div><span className="eyebrow">{editing ? "EDITAR TRANSFERÊNCIA" : "TRANSFERÊNCIA"}</span><h2 id="tr-title">{editing ? "Editar transferência" : "Transferir entre contas"}</h2></div>
+          <div><span className="eyebrow">{editing ? "EDITAR TRANSFERÊNCIA" : "TRANSFERÊNCIA"}</span><h2 id="tr-title">{editing ? "Editar transferência" : prefill ? "Pagar fatura" : "Transferir entre contas"}</h2></div>
           <button type="button" className="icon-button" aria-label="Fechar" onClick={close}><X size={18} /></button>
         </div>
 
@@ -79,14 +85,14 @@ export default function TransferModal({
           <label>De
             <select value={fromId} onChange={e => changeFrom(e.target.value)}>
               {editing && !editing.fromId && <option value="">Conta excluída</option>}
-              {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+              <AccountOptions accounts={accounts} />
             </select>
           </label>
           <span className="transfer-arrow" aria-hidden="true"><ArrowDown size={15} /></span>
           <label>Para
             <select value={toId} onChange={e => setToId(e.target.value)}>
               {editing && !editing.toId && <option value="">Conta excluída</option>}
-              {options(fromId).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+              <AccountOptions accounts={options(fromId)} />
             </select>
           </label>
         </div>
@@ -106,14 +112,16 @@ export default function TransferModal({
         {error && <p className="form-error" role="alert">{error}</p>}
 
         <button className="primary-button submit-button" type="submit" disabled={!!busy}>
-          {busy === "save" ? "Salvando..." : editing ? "Salvar alterações" : "Transferir"}
+          {busy === "save" ? "Salvando..." : editing ? "Salvar alterações" : prefill ? "Pagar fatura" : "Transferir"}
         </button>
         {editing ? (
           <button type="button" className="danger-button" onClick={remove} disabled={!!busy}>
             <Trash2 size={15} /> {busy === "delete" ? "Excluindo..." : "Excluir transferência"}
           </button>
         ) : (
-          <p className="form-note">Transferências mudam o saldo das contas, mas não contam como receita nem despesa.</p>
+          <p className="form-note">{prefill
+            ? "O pagamento sai da conta e abate a dívida do cartão. Não conta como despesa: as compras já foram contadas."
+            : "Transferências mudam o saldo das contas, mas não contam como receita nem despesa."}</p>
         )}
       </form>
     </div>
