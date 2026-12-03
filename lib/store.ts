@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   DEFAULT_CATEGORIES, dueOccurrences, normalizeName, todayLocal,
   type Account, type AccountInput, type Category, type CategoryPatch, type Goal, type GoalEntry, type GoalInput, type Kind, type RecurringInput, type RecurringPatch, type RecurringRule,
-  type Transaction, type TransactionInput,
+  type Transaction, type TransactionInput, type Transfer, type TransferInput,
 } from "@/lib/finance";
 
 export interface Store {
@@ -32,11 +32,14 @@ export interface Store {
   updateAccount(id: string, input: AccountInput): Promise<Account>;
   /** Exclui a conta; os lançamentos dela ficam "sem conta". */
   deleteAccount(id: string): Promise<void>;
+  saveTransfer(input: TransferInput): Promise<Transfer>;
+  deleteTransfer(id: string): Promise<void>;
 }
 
 export type LoadedData = {
   categories: Category[]; transactions: Transaction[]; recurring: RecurringRule[]; goals: Goal[]; goalEntries: GoalEntry[];
   accounts: Account[];
+  transfers: Transfer[];
 };
 
 /** Erro com mensagem pronta para mostrar ao usuário. */
@@ -54,6 +57,9 @@ type TransactionRow = {
   id: string; description: string; category_id: string; date: string; amount: number | string; type: Kind;
   recurring_id: string | null; account_id: string | null;
 };
+type TransferRow = {
+  id: string; from_account_id: string | null; to_account_id: string | null; amount: number | string; date: string; note: string | null;
+};
 type AccountRow = { id: string; name: string; opening_balance: number | string };
 type RecurringRow = {
   id: string; description: string; category_id: string; amount: number | string; type: Kind;
@@ -66,6 +72,11 @@ type CategoryRow = { id: string; name: string; kind: Kind; monthly_limit: number
 const TX_COLUMNS = "id, description, category_id, date, amount, type, recurring_id, account_id";
 const RULE_COLUMNS = "id, description, category_id, amount, type, day_of_month, start_month, last_generated_month, account_id";
 const ACCOUNT_COLUMNS = "id, name, opening_balance";
+const TRANSFER_COLUMNS = "id, from_account_id, to_account_id, amount, date, note";
+const fromTransferRow = (row: TransferRow): Transfer => ({
+  id: row.id, fromId: row.from_account_id, toId: row.to_account_id, amount: Number(row.amount), date: row.date, note: row.note,
+});
+const cleanNote = (note: string | null) => (note?.trim() ? note.trim().slice(0, 120) : null);
 const fromAccountRow = (row: AccountRow): Account => ({ id: row.id, name: row.name, opening: Number(row.opening_balance) });
 const CAT_COLUMNS = "id, name, kind, monthly_limit";
 const GOAL_COLUMNS = "id, name, target_amount, deadline_month";
@@ -138,9 +149,14 @@ export function supabaseStore(supabase: SupabaseClient): Store {
       const { data: accounts, error: accountError } = await supabase.from("accounts").select(ACCOUNT_COLUMNS).order("created_at").returns<AccountRow[]>();
       if (accountError || !accounts) fail(accountError);
 
+      const { data: transfers, error: transferError } = await supabase.from("transfers").select(TRANSFER_COLUMNS)
+        .order("date", { ascending: false }).order("created_at", { ascending: false }).returns<TransferRow[]>();
+      if (transferError || !transfers) fail(transferError);
+
       return {
         categories: cats.map(fromCategoryRow), transactions, recurring: rules.map(fromRuleRow),
         goals: goals.map(fromGoalRow), goalEntries: entries.map(fromEntryRow), accounts: accounts.map(fromAccountRow),
+        transfers: transfers.map(fromTransferRow),
       };
     },
 
@@ -259,6 +275,23 @@ export function supabaseStore(supabase: SupabaseClient): Store {
       const { error } = await supabase.from("accounts").delete().eq("id", id);
       if (error) fail(error);
     },
+
+    async saveTransfer(input) {
+      const payload = {
+        from_account_id: input.fromId, to_account_id: input.toId, amount: input.amount, date: input.date, note: cleanNote(input.note),
+      };
+      const query = input.id
+        ? supabase.from("transfers").update(payload).eq("id", input.id)
+        : supabase.from("transfers").insert(payload);
+      const { data, error } = await query.select(TRANSFER_COLUMNS).single<TransferRow>();
+      if (error || !data) fail(error);
+      return fromTransferRow(data);
+    },
+
+    async deleteTransfer(id) {
+      const { error } = await supabase.from("transfers").delete().eq("id", id);
+      if (error) fail(error);
+    },
   };
 }
 
@@ -267,6 +300,7 @@ export function supabaseStore(supabase: SupabaseClient): Store {
 const KEY = "poupabem-demo-v2";
 type LocalData = {
   categories: Category[]; transactions: Transaction[]; recurring: RecurringRule[]; goals: Goal[]; goalEntries: GoalEntry[]; accounts: Account[];
+  transfers: Transfer[];
 };
 
 function demoData(): LocalData {
@@ -278,6 +312,7 @@ function demoData(): LocalData {
     goals: [],
     goalEntries: [],
     accounts: [],
+    transfers: [],
     transactions: [
       { id: crypto.randomUUID(), title: "Salário", categoryId: id("Salário", "income"), date: "2026-12-02", amount: 4800, kind: "income", recurringId: null, accountId: null },
       { id: crypto.randomUUID(), title: "Supermercado", categoryId: id("Alimentação", "expense"), date: "2026-12-02", amount: 286.4, kind: "expense", recurringId: null, accountId: null },
@@ -298,6 +333,7 @@ export function localStore(): Store {
     data.goals ??= [];
     data.goalEntries ??= [];
     data.accounts ??= [];
+    data.transfers ??= [];
     data.recurring = data.recurring.map(r => ({ ...r, accountId: r.accountId ?? null }));
     data.transactions = data.transactions.map(t => ({ ...t, recurringId: t.recurringId ?? null, accountId: t.accountId ?? null }));
     return data;
@@ -326,6 +362,7 @@ export function localStore(): Store {
       return {
         categories: [...d.categories], transactions: [...d.transactions], recurring: d.recurring.map(r => ({ ...r })),
         goals: d.goals.map(g => ({ ...g })), goalEntries: [...d.goalEntries], accounts: d.accounts.map(a => ({ ...a })),
+        transfers: [...d.transfers],
       };
     },
     async saveTransaction(input) {
@@ -449,6 +486,20 @@ export function localStore(): Store {
       d.accounts = d.accounts.filter(a => a.id !== id);
       d.transactions = d.transactions.map(t => (t.accountId === id ? { ...t, accountId: null } : t));
       d.recurring = d.recurring.map(r => (r.accountId === id ? { ...r, accountId: null } : r));
+      d.transfers = d.transfers.map(t => ({ ...t, fromId: t.fromId === id ? null : t.fromId, toId: t.toId === id ? null : t.toId }));
+      write();
+    },
+    async saveTransfer(input) {
+      const d = read();
+      if (input.fromId && input.fromId === input.toId) throw new StoreError("Escolha contas diferentes.");
+      const saved: Transfer = { ...input, note: cleanNote(input.note), id: input.id ?? crypto.randomUUID() };
+      d.transfers = [saved, ...d.transfers.filter(t => t.id !== saved.id)];
+      write();
+      return saved;
+    },
+    async deleteTransfer(id) {
+      const d = read();
+      d.transfers = d.transfers.filter(t => t.id !== id);
       write();
     },
   };

@@ -46,6 +46,7 @@ No Render, as mesmas duas variáveis ficam em Environment. Como começam com `NE
 - `app/components/CategoryManager.tsx`: criar, renomear e excluir categorias
 - `app/components/AccountsPanel.tsx`: saldo de cada conta/carteira
 - `app/components/AccountManager.tsx`: criar, editar e excluir contas
+- `app/components/TransferModal.tsx`: transferências entre contas
 - `app/components/GoalsPanel.tsx`: metas de economia (progresso e quanto guardar por mês)
 - `app/components/GoalDetail.tsx`: guardar, retirar e histórico de uma meta
 - `app/components/GoalForm.tsx`: criar, editar e excluir metas

@@ -35,13 +35,24 @@ export type Account = {
 
 export type AccountInput = Omit<Account, "id">;
 
-/** Saldo de cada conta: saldo inicial + receitas − despesas (todo o histórico). */
-export function accountBalances(accounts: Account[], transactions: Transaction[]) {
+/** Transferência entre contas (não é receita nem despesa). Um lado vira null se a conta for excluída. */
+export type Transfer = {
+  id: string;
+  fromId: string | null;
+  toId: string | null;
+  amount: number;
+  date: string; // AAAA-MM-DD
+  note: string | null;
+};
+
+export type TransferInput = Omit<Transfer, "id"> & { id?: string };
+
+/** Saldo de cada conta: saldo inicial + receitas − despesas ± transferências (todo o histórico). */
+export function accountBalances(accounts: Account[], transactions: Transaction[], transfers: Transfer[] = []) {
   const map = new Map(accounts.map(a => [a.id, a.opening]));
-  for (const t of transactions) {
-    if (!t.accountId || !map.has(t.accountId)) continue;
-    map.set(t.accountId, map.get(t.accountId)! + (t.kind === "income" ? t.amount : -t.amount));
-  }
+  const add = (id: string | null, v: number) => { if (id && map.has(id)) map.set(id, map.get(id)! + v); };
+  for (const t of transactions) add(t.accountId, t.kind === "income" ? t.amount : -t.amount);
+  for (const tr of transfers) { add(tr.fromId, -tr.amount); add(tr.toId, tr.amount); }
   for (const [id, v] of map) map.set(id, Math.round(v * 100) / 100);
   return map;
 }

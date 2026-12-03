@@ -1,12 +1,14 @@
 "use client";
 
-import { Landmark, Plus, Settings2, TriangleAlert } from "lucide-react";
+import { ArrowLeftRight, Landmark, Plus, Settings2, TriangleAlert } from "lucide-react";
 import { money, type Account } from "@/lib/finance";
 
 /** Saldo de cada conta/carteira. Tocar numa conta filtra a lista de movimentações. */
 export default function AccountsPanel({
-  accounts, balances, unassigned, selected, onSelect, onManage,
+  accounts, balances, unassigned, selected, onSelect, onManage, onTransfer,
 }: {
+  /** Abre a janela de transferência (só com 2 contas ou mais). */
+  onTransfer: () => void;
   accounts: Account[];
   balances: Map<string, number>;
   /** Quantos lançamentos estão sem conta. */
@@ -26,6 +28,7 @@ export default function AccountsPanel({
         </div>
         {accounts.length > 0 && (
           <div className="panel-actions">
+            {accounts.length >= 2 && <button type="button" className="chip" onClick={onTransfer}><ArrowLeftRight size={12} /> Transferir</button>}
             <button type="button" className="chip" onClick={onManage}><Settings2 size={12} /> Gerenciar</button>
           </div>
         )}

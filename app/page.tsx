@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, FileText,
+  ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, FileText,
   Landmark, LayoutDashboard, LogOut, PiggyBank, Plus, Repeat, Search, Sparkles, Tags, TrendingUp, Wallet, X,
 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
@@ -10,7 +10,7 @@ import { authLinkError, hasSupabaseConfig, openedFromRecoveryLink, supabase } fr
 import {
   ALL, accountBalances, byDateDesc, currentMonth, greetingFor, money, monthLabel, monthName, shiftMonth, sumBy, todayLocal,
   type Account, type AccountInput, type Category, type CategoryPatch, type Goal, type GoalEntry, type GoalInput, type Kind, type Period, type RecurringInput, type RecurringPatch, type RecurringRule,
-  type Transaction, type TransactionInput,
+  type Transaction, type TransactionInput, type Transfer, type TransferInput,
 } from "@/lib/finance";
 import { localStore, supabaseStore, type Store } from "@/lib/store";
 import AuthScreen, { NewPasswordScreen } from "@/app/components/AuthScreen";
@@ -21,10 +21,14 @@ import RecurringManager from "@/app/components/RecurringManager";
 import UpcomingPanel from "@/app/components/UpcomingPanel";
 import AccountsPanel from "@/app/components/AccountsPanel";
 import AccountManager from "@/app/components/AccountManager";
+import TransferModal from "@/app/components/TransferModal";
 import GoalsPanel from "@/app/components/GoalsPanel";
 import GoalForm from "@/app/components/GoalForm";
 import GoalDetail from "@/app/components/GoalDetail";
 import TransactionModal from "@/app/components/TransactionModal";
+
+type ListItem = { type: "tx"; t: Transaction } | { type: "tr"; tr: Transfer };
+const itemDate = (item: ListItem) => (item.type === "tx" ? item.t.date : item.tr.date);
 
 // Banco (Supabase) quando configurado; senão, modo demonstração no navegador.
 const store: Store = supabase ? supabaseStore(supabase) : localStore();
@@ -38,6 +42,9 @@ export default function Home() {
   // Conta escolhida no painel de contas (filtra a lista).
   const [accountFilter, setAccountFilter] = useState<string | null>(null);
   const [accountManager, setAccountManager] = useState(false);
+  const [transfers, setTransfers] = useState<Transfer[]>([]);
+  // Transferência: null = fechada; "new" = nova; ou a transferência em edição.
+  const [transferForm, setTransferForm] = useState<null | "new" | Transfer>(null);
   const [goalEntries, setGoalEntries] = useState<GoalEntry[]>([]);
   // Metas: formulário (null = fechado; "new" = nova; ou a meta em edição) e meta aberta (guardar/retirar).
   const [goalForm, setGoalForm] = useState<null | "new" | Goal>(null);
@@ -95,6 +102,7 @@ export default function Home() {
     setGoals([]);
     setGoalEntries([]);
     setAccounts([]);
+    setTransfers([]);
     setAccountFilter(null);
     setCategoryFilter(null);
     setLoaded(false);
@@ -110,6 +118,7 @@ export default function Home() {
         setGoals(data.goals);
         setGoalEntries(data.goalEntries);
         setAccounts(data.accounts);
+        setTransfers(data.transfers);
       })
       .catch(() => { if (!cancelled) setLoadError("Não foi possível carregar seus dados. Recarregue a página para tentar de novo."); })
       .finally(() => { if (!cancelled) setLoaded(true); });
@@ -122,7 +131,7 @@ export default function Home() {
     for (const e of goalEntries) map.set(e.goalId, (map.get(e.goalId) ?? 0) + e.amount);
     return map;
   }, [goalEntries]);
-  const balances = useMemo(() => accountBalances(accounts, transactions), [accounts, transactions]);
+  const balances = useMemo(() => accountBalances(accounts, transactions, transfers), [accounts, transactions, transfers]);
   const accountNames = useMemo(() => new Map(accounts.map(a => [a.id, a.name])), [accounts]);
   const accountUsage = useMemo(() => {
     const map = new Map<string, number>();
@@ -155,10 +164,21 @@ export default function Home() {
     [transactions, previousMonth],
   );
   const term = search.trim().toLowerCase();
-  const visible = inPeriod.filter(t =>
-    (!categoryFilter || t.categoryId === categoryFilter) &&
-    (!accountFilter || t.accountId === accountFilter) &&
-    `${t.title} ${nameOf(t.categoryId)}`.toLowerCase().includes(term));
+  const accountLabel = (id: string | null) => (id ? accountNames.get(id) ?? "Conta excluída" : "Conta excluída");
+  const visibleTx: ListItem[] = inPeriod
+    .filter(t =>
+      (!categoryFilter || t.categoryId === categoryFilter) &&
+      (!accountFilter || t.accountId === accountFilter) &&
+      `${t.title} ${nameOf(t.categoryId)}`.toLowerCase().includes(term))
+    .map(t => ({ type: "tx", t }));
+  // Transferências não têm categoria: somem quando há filtro de categoria.
+  const visibleTr: ListItem[] = categoryFilter ? [] : transfers
+    .filter(tr =>
+      (period === ALL || tr.date.startsWith(period)) &&
+      (!accountFilter || tr.fromId === accountFilter || tr.toId === accountFilter) &&
+      `transferência ${tr.note ?? ""} ${accountLabel(tr.fromId)} ${accountLabel(tr.toId)}`.toLowerCase().includes(term))
+    .map(tr => ({ type: "tr", tr }));
+  const visible = [...visibleTx, ...visibleTr].sort((a, b) => itemDate(b).localeCompare(itemDate(a)));
   const listed = showAll ? visible : visible.slice(0, 8);
 
   function changePeriod(next: Period) {
@@ -193,6 +213,7 @@ export default function Home() {
     setTransactions(data.transactions);
     setRecurring(data.recurring);
     setAccounts(data.accounts);
+    setTransfers(data.transfers);
   }
 
   async function saveRecurring(input: RecurringInput) {
@@ -284,7 +305,21 @@ export default function Home() {
     setAccounts(prev => prev.filter(a => a.id !== id));
     setTransactions(prev => prev.map(t => (t.accountId === id ? { ...t, accountId: null } : t)));
     setRecurring(prev => prev.map(r => (r.accountId === id ? { ...r, accountId: null } : r)));
+    setTransfers(prev => prev.map(t => ({ ...t, fromId: t.fromId === id ? null : t.fromId, toId: t.toId === id ? null : t.toId })));
     if (accountFilter === id) setAccountFilter(null);
+  }
+
+  async function saveTransfer(input: TransferInput) {
+    const saved = await store.saveTransfer(input);
+    setTransfers(prev => [saved, ...prev.filter(t => t.id !== saved.id)]);
+    setTransferForm(null);
+    if (period !== ALL && !saved.date.startsWith(period)) changePeriod(saved.date.slice(0, 7));
+  }
+
+  async function deleteTransfer(t: Transfer) {
+    await store.deleteTransfer(t.id);
+    setTransfers(prev => prev.filter(x => x.id !== t.id));
+    setTransferForm(null);
   }
 
   async function signOut() {
@@ -380,17 +415,31 @@ export default function Home() {
               <div className="transaction-list">
                 {!loaded ? <div className="empty">Carregando...</div>
                   : visible.length === 0 ? <div className="empty">{emptyMessage}</div>
-                  : listed.map(t => (
+                  : listed.map(item => {
+                    if (item.type === "tr") {
+                      const tr = item.tr;
+                      const sign = accountFilter ? (tr.fromId === accountFilter ? "−" : "+") : "";
+                      return (
+                        <button type="button" className="transaction-row" key={tr.id} onClick={() => setTransferForm(tr)} title="Editar ou excluir">
+                          <div className="transaction-symbol transfer"><ArrowLeftRight size={17}/></div>
+                          <div className="transaction-info"><b>{tr.note || "Transferência"}</b><span>{accountLabel(tr.fromId)} → {accountLabel(tr.toId)} · {new Date(`${tr.date}T12:00:00`).toLocaleDateString("pt-BR")}</span></div>
+                          <strong className="amount-transfer">{sign && `${sign} `}{money(tr.amount)}</strong>
+                        </button>
+                      );
+                    }
+                    const t = item.t;
+                    return (
                     <button type="button" className="transaction-row" key={t.id} onClick={() => setForm(t)} title="Editar ou excluir">
                       <div className={`transaction-symbol ${t.kind}`}>{t.kind === "income" ? <ArrowDownLeft size={18}/> : <ArrowUpRight size={18}/>}</div>
                       <div className="transaction-info"><b>{t.title}</b><span>{t.recurringId && <Repeat size={10} className="row-repeat" aria-label="Recorrente" />}{nameOf(t.categoryId)}{t.accountId && accountNames.has(t.accountId) && <> · {accountNames.get(t.accountId)}</>} · {new Date(`${t.date}T12:00:00`).toLocaleDateString("pt-BR")}</span></div>
                       <strong className={t.kind === "income" ? "amount-in" : "amount-out"}>{t.kind === "income" ? "+" : "−"} {money(t.amount)}</strong>
                     </button>
-                  ))}
+                    );
+                  })}
               </div>
             </div>
             <div className="side-stack">
-            {loaded && !loadError && <AccountsPanel accounts={accounts} balances={balances} unassigned={accounts.length ? unassigned : 0} selected={accountFilter} onSelect={changeAccountFilter} onManage={() => setAccountManager(true)} />}
+            {loaded && !loadError && <AccountsPanel accounts={accounts} balances={balances} unassigned={accounts.length ? unassigned : 0} selected={accountFilter} onSelect={changeAccountFilter} onManage={() => setAccountManager(true)} onTransfer={() => setTransferForm("new")} />}
             {loaded && !loadError && <GoalsPanel goals={goals} savedBy={savedBy} month={currentMonth()} onOpen={g => setOpenGoalId(g.id)} onCreate={() => setGoalForm("new")} />}
             {now && <UpcomingPanel rules={recurring} names={categoryNames} today={todayLocal()} onManage={() => setRulesManager({ focusId: null })} />}
             <BudgetPanel
@@ -468,6 +517,18 @@ export default function Home() {
           onSave={saveGoal}
           onDelete={deleteGoal}
           onClose={() => setGoalForm(null)}
+        />
+      )}
+      {transferForm && (
+        <TransferModal
+          key={transferForm === "new" ? "new" : transferForm.id}
+          editing={transferForm === "new" ? null : transferForm}
+          accounts={accounts}
+          defaultFromId={defaultAccountId}
+          defaultDate={newTransactionDate}
+          onSave={saveTransfer}
+          onDelete={deleteTransfer}
+          onClose={() => setTransferForm(null)}
         />
       )}
       {accountManager && (

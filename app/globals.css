@@ -147,3 +147,8 @@ button.transaction-row:hover{background:#f6faf7}button.transaction-row:focus-vis
 .am-new label{margin-bottom:8px}
 .am-new .primary-button{justify-self:start}
 .am-hint{margin:0 0 10px;font-size:11px;line-height:1.5;color:#7c8983}
+.transaction-symbol.transfer{background:#eef1fb;color:#5b6fb8}
+.amount-transfer{color:#4f5f80}
+.transfer-route{display:grid;gap:0;margin-bottom:4px}
+.transfer-route label{margin-bottom:6px}
+.transfer-arrow{justify-self:center;width:26px;height:26px;border-radius:50%;background:#f2f5f3;color:#65736b;display:grid;place-items:center;margin:0 0 6px}
