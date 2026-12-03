@@ -2,13 +2,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   DEFAULT_CATEGORIES, dueOccurrences, normalizeName, todayLocal,
-  type Category, type CategoryPatch, type Kind, type RecurringInput, type RecurringPatch, type RecurringRule,
+  type Category, type CategoryPatch, type Goal, type GoalEntry, type GoalInput, type Kind, type RecurringInput, type RecurringPatch, type RecurringRule,
   type Transaction, type TransactionInput,
 } from "@/lib/finance";
 
 export interface Store {
   /** Gera os recorrentes vencidos e carrega tudo. */
-  load(): Promise<{ categories: Category[]; transactions: Transaction[]; recurring: RecurringRule[] }>;
+  load(): Promise<LoadedData>;
   saveTransaction(input: TransactionInput): Promise<Transaction>;
   deleteTransaction(id: string): Promise<void>;
   createCategory(name: string, kind: Kind): Promise<Category>;
@@ -21,7 +21,18 @@ export interface Store {
   updateRecurring(id: string, patch: RecurringPatch): Promise<void>;
   /** Exclui a regra. Os lançamentos já gerados continuam. */
   deleteRecurring(id: string): Promise<void>;
+  createGoal(input: GoalInput): Promise<Goal>;
+  updateGoal(id: string, input: GoalInput): Promise<Goal>;
+  /** Exclui a meta e os movimentos dela. */
+  deleteGoal(id: string): Promise<void>;
+  /** Guarda (valor positivo) ou retira (negativo) dinheiro de uma meta. */
+  addGoalEntry(goalId: string, amount: number, date: string): Promise<GoalEntry>;
+  deleteGoalEntry(id: string): Promise<void>;
 }
+
+export type LoadedData = {
+  categories: Category[]; transactions: Transaction[]; recurring: RecurringRule[]; goals: Goal[]; goalEntries: GoalEntry[];
+};
 
 /** Erro com mensagem pronta para mostrar ao usuário. */
 export class StoreError extends Error {}
@@ -29,6 +40,7 @@ export class StoreError extends Error {}
 const DUPLICATE = "Já existe uma categoria com esse nome.";
 const IN_USE = "Esta categoria tem lançamentos. Escolha para qual categoria movê-los.";
 const OFFLINE = "Não foi possível concluir agora. Verifique sua conexão e tente novamente.";
+const OVERDRAWN = "Não dá para retirar mais do que está guardado na meta.";
 
 // ---------------------------------------------------------------- Supabase
 
@@ -37,11 +49,23 @@ type RecurringRow = {
   id: string; description: string; category_id: string; amount: number | string; type: Kind;
   day_of_month: number; start_month: string; last_generated_month: string | null;
 };
+type GoalRow = { id: string; name: string; target_amount: number | string; deadline_month: string | null };
+type GoalEntryRow = { id: string; goal_id: string; amount: number | string; date: string };
 type CategoryRow = { id: string; name: string; kind: Kind; monthly_limit: number | string | null };
 
 const TX_COLUMNS = "id, description, category_id, date, amount, type, recurring_id";
 const RULE_COLUMNS = "id, description, category_id, amount, type, day_of_month, start_month, last_generated_month";
 const CAT_COLUMNS = "id, name, kind, monthly_limit";
+const GOAL_COLUMNS = "id, name, target_amount, deadline_month";
+const ENTRY_COLUMNS = "id, goal_id, amount, date";
+
+const fromGoalRow = (row: GoalRow): Goal => ({
+  id: row.id, name: row.name, target: Number(row.target_amount), deadline: row.deadline_month?.slice(0, 7) ?? null,
+});
+const fromEntryRow = (row: GoalEntryRow): GoalEntry => ({ id: row.id, goalId: row.goal_id, amount: Number(row.amount), date: row.date });
+const goalPayload = (input: GoalInput) => ({
+  name: normalizeName(input.name), target_amount: input.target, deadline_month: input.deadline ? `${input.deadline}-01` : null,
+});
 
 const fromRow = (row: TransactionRow): Transaction => ({
   id: row.id, title: row.description, categoryId: row.category_id, date: row.date, amount: Number(row.amount), kind: row.type,
@@ -92,7 +116,16 @@ export function supabaseStore(supabase: SupabaseClient): Store {
         transactions.push(...data.map(fromRow));
         if (data.length < PAGE) break;
       }
-      return { categories: cats.map(fromCategoryRow), transactions, recurring: rules.map(fromRuleRow) };
+      const { data: goals, error: goalError } = await supabase.from("goals").select(GOAL_COLUMNS).order("created_at").returns<GoalRow[]>();
+      if (goalError || !goals) fail(goalError);
+      const { data: entries, error: entryError } = await supabase.from("goal_entries").select(ENTRY_COLUMNS)
+        .order("date", { ascending: false }).order("created_at", { ascending: false }).returns<GoalEntryRow[]>();
+      if (entryError || !entries) fail(entryError);
+
+      return {
+        categories: cats.map(fromCategoryRow), transactions, recurring: rules.map(fromRuleRow),
+        goals: goals.map(fromGoalRow), goalEntries: entries.map(fromEntryRow),
+      };
     },
 
     async saveTransaction(input) {
@@ -154,13 +187,44 @@ export function supabaseStore(supabase: SupabaseClient): Store {
       const { error } = await supabase.from("recurring_transactions").delete().eq("id", id);
       if (error) fail(error);
     },
+
+    async createGoal(input) {
+      const { data, error } = await supabase.from("goals").insert(goalPayload(input)).select(GOAL_COLUMNS).single<GoalRow>();
+      if (error || !data) fail(error);
+      return fromGoalRow(data);
+    },
+
+    async updateGoal(id, input) {
+      const { data, error } = await supabase.from("goals").update(goalPayload(input)).eq("id", id).select(GOAL_COLUMNS).single<GoalRow>();
+      if (error || !data) fail(error);
+      return fromGoalRow(data);
+    },
+
+    async deleteGoal(id) {
+      const { error } = await supabase.from("goals").delete().eq("id", id);
+      if (error) fail(error);
+    },
+
+    async addGoalEntry(goalId, amount, date) {
+      const { data, error } = await supabase.from("goal_entries").insert({ goal_id: goalId, amount, date })
+        .select(ENTRY_COLUMNS).single<GoalEntryRow>();
+      if (error?.code === "23514") throw new StoreError(OVERDRAWN);
+      if (error || !data) fail(error);
+      return fromEntryRow(data);
+    },
+
+    async deleteGoalEntry(id) {
+      const { error } = await supabase.from("goal_entries").delete().eq("id", id);
+      if (error?.code === "23514") throw new StoreError("Não dá para excluir: o total guardado ficaria negativo por causa das retiradas.");
+      if (error) fail(error);
+    },
   };
 }
 
 // ---------------------------------------------------------------- Navegador (modo demonstração)
 
 const KEY = "poupabem-demo-v2";
-type LocalData = { categories: Category[]; transactions: Transaction[]; recurring: RecurringRule[] };
+type LocalData = { categories: Category[]; transactions: Transaction[]; recurring: RecurringRule[]; goals: Goal[]; goalEntries: GoalEntry[] };
 
 function demoData(): LocalData {
   const categories: Category[] = DEFAULT_CATEGORIES.map(c => ({ ...c, id: crypto.randomUUID(), monthlyLimit: null }));
@@ -168,6 +232,8 @@ function demoData(): LocalData {
   return {
     categories,
     recurring: [],
+    goals: [],
+    goalEntries: [],
     transactions: [
       { id: crypto.randomUUID(), title: "Salário", categoryId: id("Salário", "income"), date: "2026-12-02", amount: 4800, kind: "income", recurringId: null },
       { id: crypto.randomUUID(), title: "Supermercado", categoryId: id("Alimentação", "expense"), date: "2026-12-02", amount: 286.4, kind: "expense", recurringId: null },
@@ -185,6 +251,8 @@ export function localStore(): Store {
     if (!data) data = demoData();
     data.categories = data.categories.map(c => ({ ...c, monthlyLimit: c.monthlyLimit ?? null }));
     data.recurring ??= [];
+    data.goals ??= [];
+    data.goalEntries ??= [];
     data.transactions = data.transactions.map(t => ({ ...t, recurringId: t.recurringId ?? null }));
     return data;
   };
@@ -209,7 +277,10 @@ export function localStore(): Store {
         }
       }
       write();
-      return { categories: [...d.categories], transactions: [...d.transactions], recurring: d.recurring.map(r => ({ ...r })) };
+      return {
+        categories: [...d.categories], transactions: [...d.transactions], recurring: d.recurring.map(r => ({ ...r })),
+        goals: d.goals.map(g => ({ ...g })), goalEntries: [...d.goalEntries],
+      };
     },
     async saveTransaction(input) {
       const d = read();
@@ -268,6 +339,44 @@ export function localStore(): Store {
       const d = read();
       d.recurring = d.recurring.filter(r => r.id !== id);
       d.transactions = d.transactions.map(t => (t.recurringId === id ? { ...t, recurringId: null } : t));
+      write();
+    },
+    async createGoal(input) {
+      const goal: Goal = { ...input, name: normalizeName(input.name), id: crypto.randomUUID() };
+      read().goals.push(goal);
+      write();
+      return { ...goal };
+    },
+    async updateGoal(id, input) {
+      const goal = read().goals.find(g => g.id === id);
+      if (!goal) throw new StoreError(OFFLINE);
+      Object.assign(goal, input, { name: normalizeName(input.name) });
+      write();
+      return { ...goal };
+    },
+    async deleteGoal(id) {
+      const d = read();
+      d.goals = d.goals.filter(g => g.id !== id);
+      d.goalEntries = d.goalEntries.filter(e => e.goalId !== id);
+      write();
+    },
+    async addGoalEntry(goalId, amount, date) {
+      const d = read();
+      if (!d.goals.some(g => g.id === goalId)) throw new StoreError(OFFLINE);
+      const total = d.goalEntries.filter(e => e.goalId === goalId).reduce((s, e) => s + e.amount, 0);
+      if (total + amount < -0.001) throw new StoreError(OVERDRAWN);
+      const entry: GoalEntry = { id: crypto.randomUUID(), goalId, amount, date };
+      d.goalEntries.unshift(entry);
+      write();
+      return entry;
+    },
+    async deleteGoalEntry(id) {
+      const d = read();
+      const entry = d.goalEntries.find(e => e.id === id);
+      if (!entry) return;
+      const total = d.goalEntries.filter(e => e.goalId === entry.goalId && e.id !== id).reduce((s, e) => s + e.amount, 0);
+      if (total < -0.001) throw new StoreError("Não dá para excluir: o total guardado ficaria negativo por causa das retiradas.");
+      d.goalEntries = d.goalEntries.filter(e => e.id !== id);
       write();
     },
   };

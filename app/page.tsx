@@ -3,13 +3,13 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, FileText,
-  LayoutDashboard, LogOut, Plus, Repeat, Search, Sparkles, Tags, TrendingUp, Wallet, X,
+  LayoutDashboard, LogOut, PiggyBank, Plus, Repeat, Search, Sparkles, Tags, TrendingUp, Wallet, X,
 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import { authLinkError, hasSupabaseConfig, openedFromRecoveryLink, supabase } from "@/lib/supabase";
 import {
   ALL, byDateDesc, currentMonth, greetingFor, money, monthLabel, monthName, shiftMonth, sumBy, todayLocal,
-  type Category, type CategoryPatch, type Kind, type Period, type RecurringInput, type RecurringPatch, type RecurringRule,
+  type Category, type CategoryPatch, type Goal, type GoalEntry, type GoalInput, type Kind, type Period, type RecurringInput, type RecurringPatch, type RecurringRule,
   type Transaction, type TransactionInput,
 } from "@/lib/finance";
 import { localStore, supabaseStore, type Store } from "@/lib/store";
@@ -19,6 +19,9 @@ import CategoryBreakdown from "@/app/components/CategoryBreakdown";
 import CategoryManager from "@/app/components/CategoryManager";
 import RecurringManager from "@/app/components/RecurringManager";
 import UpcomingPanel from "@/app/components/UpcomingPanel";
+import GoalsPanel from "@/app/components/GoalsPanel";
+import GoalForm from "@/app/components/GoalForm";
+import GoalDetail from "@/app/components/GoalDetail";
 import TransactionModal from "@/app/components/TransactionModal";
 
 // Banco (Supabase) quando configurado; senão, modo demonstração no navegador.
@@ -28,6 +31,11 @@ export default function Home() {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [recurring, setRecurring] = useState<RecurringRule[]>([]);
+  const [goals, setGoals] = useState<Goal[]>([]);
+  const [goalEntries, setGoalEntries] = useState<GoalEntry[]>([]);
+  // Metas: formulário (null = fechado; "new" = nova; ou a meta em edição) e meta aberta (guardar/retirar).
+  const [goalForm, setGoalForm] = useState<null | "new" | Goal>(null);
+  const [openGoalId, setOpenGoalId] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [search, setSearch] = useState("");
@@ -78,6 +86,8 @@ export default function Home() {
     setTransactions([]);
     setCategories([]);
     setRecurring([]);
+    setGoals([]);
+    setGoalEntries([]);
     setCategoryFilter(null);
     setLoaded(false);
     setLoadError("");
@@ -89,6 +99,8 @@ export default function Home() {
         setCategories(data.categories);
         setTransactions(data.transactions);
         setRecurring(data.recurring);
+        setGoals(data.goals);
+        setGoalEntries(data.goalEntries);
       })
       .catch(() => { if (!cancelled) setLoadError("Não foi possível carregar seus dados. Recarregue a página para tentar de novo."); })
       .finally(() => { if (!cancelled) setLoaded(true); });
@@ -96,6 +108,11 @@ export default function Home() {
   }, [userId]);
 
   const categoryNames = useMemo(() => new Map(categories.map(c => [c.id, c.name])), [categories]);
+  const savedBy = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const e of goalEntries) map.set(e.goalId, (map.get(e.goalId) ?? 0) + e.amount);
+    return map;
+  }, [goalEntries]);
   const nameOf = (id: string) => categoryNames.get(id) ?? "Sem categoria";
 
   // Lançamentos do período escolhido (mês ou tudo).
@@ -193,6 +210,37 @@ export default function Home() {
     if (categoryFilter === id) setCategoryFilter(moveTo);
   }
 
+  async function saveGoal(input: GoalInput) {
+    if (goalForm && goalForm !== "new") {
+      const updated = await store.updateGoal(goalForm.id, input);
+      setGoals(prev => prev.map(g => (g.id === updated.id ? updated : g)));
+      setOpenGoalId(updated.id);
+    } else {
+      const created = await store.createGoal(input);
+      setGoals(prev => [...prev, created]);
+      setOpenGoalId(created.id);
+    }
+    setGoalForm(null);
+  }
+
+  async function deleteGoal(goal: Goal) {
+    await store.deleteGoal(goal.id);
+    setGoals(prev => prev.filter(g => g.id !== goal.id));
+    setGoalEntries(prev => prev.filter(e => e.goalId !== goal.id));
+    setGoalForm(null);
+    setOpenGoalId(null);
+  }
+
+  async function addGoalEntry(goalId: string, amount: number, date: string) {
+    const entry = await store.addGoalEntry(goalId, amount, date);
+    setGoalEntries(prev => [entry, ...prev].sort((a, b) => b.date.localeCompare(a.date)));
+  }
+
+  async function deleteGoalEntry(entry: GoalEntry) {
+    await store.deleteGoalEntry(entry.id);
+    setGoalEntries(prev => prev.filter(e => e.id !== entry.id));
+  }
+
   async function signOut() {
     if (supabase) await supabase.auth.signOut();
   }
@@ -212,6 +260,7 @@ export default function Home() {
     return <NewPasswordScreen supabase={supabase} onDone={() => { setRecovering(false); setPasswordChanged(true); }} />;
   if (supabase && !session) return <AuthScreen supabase={supabase} initialError={authLinkError} />;
 
+  const openGoal = goals.find(g => g.id === openGoalId) ?? null;
   const initial = (userEmail[0] ?? "V").toUpperCase();
   const filterName = categoryFilter ? nameOf(categoryFilter) : "";
   const emptyMessage = transactions.length === 0
@@ -229,6 +278,7 @@ export default function Home() {
           <div className="nav-item active" aria-current="page"><LayoutDashboard size={18}/> Visão geral</div>
           <button type="button" className="nav-item" onClick={() => setManager({ limitFor: null })}><Tags size={18}/> Categorias</button>
           <button type="button" className="nav-item" onClick={() => setRulesManager({ focusId: null })}><Repeat size={18}/> Recorrentes</button>
+          <button type="button" className="nav-item" onClick={() => document.getElementById("metas")?.scrollIntoView({ behavior: "smooth", block: "start" })}><PiggyBank size={18}/> Metas</button>
         </nav>
         <div className="sidebar-bottom">
           {supabase && <button type="button" className="nav-item" onClick={signOut}><LogOut size={18}/> Sair</button>}
@@ -290,6 +340,7 @@ export default function Home() {
               </div>
             </div>
             <div className="side-stack">
+            {loaded && !loadError && <GoalsPanel goals={goals} savedBy={savedBy} month={currentMonth()} onOpen={g => setOpenGoalId(g.id)} onCreate={() => setGoalForm("new")} />}
             {now && <UpcomingPanel rules={recurring} names={categoryNames} today={todayLocal()} onManage={() => setRulesManager({ focusId: null })} />}
             <BudgetPanel
               categories={categories}
@@ -343,6 +394,27 @@ export default function Home() {
           onUpdate={updateCategory}
           onDelete={deleteCategory}
           onClose={() => setManager(null)}
+        />
+      )}
+      {openGoal && !goalForm && (
+        <GoalDetail
+          key={openGoal.id}
+          goal={openGoal}
+          entries={goalEntries.filter(e => e.goalId === openGoal.id)}
+          month={currentMonth()}
+          onAdd={(amount, date) => addGoalEntry(openGoal.id, amount, date)}
+          onDeleteEntry={deleteGoalEntry}
+          onEdit={() => setGoalForm(openGoal)}
+          onClose={() => setOpenGoalId(null)}
+        />
+      )}
+      {goalForm && (
+        <GoalForm
+          key={goalForm === "new" ? "new" : goalForm.id}
+          editing={goalForm === "new" ? null : goalForm}
+          onSave={saveGoal}
+          onDelete={deleteGoal}
+          onClose={() => setGoalForm(null)}
         />
       )}
       {rulesManager && (

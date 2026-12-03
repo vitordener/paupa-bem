@@ -114,3 +114,25 @@ button.transaction-row:hover{background:#f6faf7}button.transaction-row:focus-vis
 .upcoming-day b{font:800 14px Manrope,sans-serif;color:#25342b}.upcoming-day small{font-size:9px;color:#7c8983;text-transform:uppercase;margin-top:2px}
 .upcoming-list .transaction-info span{display:flex;align-items:center;gap:4px}
 .upcoming-list strong{font-size:12px;white-space:nowrap;display:flex;align-items:center;gap:3px}
+.goal-track{display:block;height:10px;border-radius:5px;overflow:hidden;background:#ece7f8}
+.goal-fill{display:block;height:100%;border-radius:5px;background:#8b70c9;transition:width .25s}
+.goal-track.reached{background:#dcefe4}
+.goal-track.reached .goal-fill{background:#16845a}
+.goal-row:hover{background:#f8f6fc}
+.goal-row:hover .goal-fill{filter:brightness(.93)}
+.goal-line{display:flex;align-items:center;gap:6px}
+.goal-status{display:flex;align-items:center;gap:4px;font-size:10px;line-height:1.5;font-weight:600;color:#5b6b63}
+.goal-status svg{flex-shrink:0}
+.goal-status.reached{color:#1d7a52}
+.goal-status.late{color:#8a5a00}
+.goal-detail{max-height:min(92vh,760px);overflow-y:auto}
+.modal-head-actions{display:flex;gap:8px}
+.goal-summary{display:grid;gap:8px;padding:14px;border-radius:11px;background:#f8f6fc;margin-bottom:18px}
+.goal-saved{font:800 20px Manrope,sans-serif;color:var(--ink)}
+.goal-summary .goal-status{font-size:11px}
+.goal-entry-form .segmented button:disabled{opacity:.45;cursor:default}
+.goal-done{margin:0 0 10px;font-size:12px;font-weight:600;color:#1d7a52}
+.goal-history-title{font:700 13px Manrope,sans-serif;margin:22px 0 8px}
+.goal-history strong{font-size:12px;white-space:nowrap;margin-right:4px}
+.goal-confirm{margin-top:12px;padding:12px;border-radius:9px;background:#fff8f6}
+.goal-line .budget-pct{font-size:10px}.goal-summary .budget-pct{font-size:12px;font-weight:600}

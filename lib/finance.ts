@@ -43,6 +43,49 @@ export type RecurringRule = {
 export type RecurringInput = Pick<RecurringRule, "title" | "categoryId" | "amount" | "kind" | "day" | "startMonth">;
 export type RecurringPatch = Partial<Pick<RecurringRule, "title" | "categoryId" | "amount" | "day">>;
 
+/** Meta de economia. */
+export type Goal = {
+  id: string;
+  name: string;
+  target: number;
+  /** Mês limite (AAAA-MM) ou null = sem prazo. */
+  deadline: string | null;
+};
+
+export type GoalInput = Omit<Goal, "id">;
+
+/** Movimento de uma meta: positivo = guardou, negativo = retirou. */
+export type GoalEntry = { id: string; goalId: string; amount: number; date: string };
+
+export type GoalStatus =
+  | { kind: "reached" }
+  | { kind: "open"; remaining: number }
+  | { kind: "plan"; remaining: number; perMonth: number; monthsLeft: number }
+  | { kind: "late"; remaining: number };
+
+/** Meses de `from` até `to` (AAAA-MM), contando os dois. */
+export function monthsInclusive(from: string, to: string) {
+  const [fy, fm] = from.split("-").map(Number);
+  const [ty, tm] = to.split("-").map(Number);
+  return (ty - fy) * 12 + (tm - fm) + 1;
+}
+
+/** Situação da meta: quanto falta e quanto guardar por mês para chegar no prazo (contando o mês atual). */
+export function goalStatus(goal: Goal, saved: number, month: string): GoalStatus {
+  const remaining = Math.round((goal.target - saved) * 100) / 100;
+  if (remaining <= 0) return { kind: "reached" };
+  if (!goal.deadline) return { kind: "open", remaining };
+  const monthsLeft = monthsInclusive(month, goal.deadline);
+  if (monthsLeft <= 0) return { kind: "late", remaining };
+  return { kind: "plan", remaining, monthsLeft, perMonth: Math.ceil((remaining / monthsLeft) * 100) / 100 };
+}
+
+/** "jul/2027" */
+export function shortMonth(month: string) {
+  const [y, m] = month.split("-").map(Number);
+  return `${new Date(y, m - 1, 1).toLocaleDateString("pt-BR", { month: "short" }).replace(".", "")}/${y}`;
+}
+
 /** Data da ocorrência de um dia num mês (AAAA-MM), ajustando para o último dia em meses curtos. */
 export function occurrenceDate(month: string, day: number) {
   const [y, m] = month.split("-").map(Number);

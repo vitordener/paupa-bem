@@ -44,6 +44,9 @@ No Render, as mesmas duas variáveis ficam em Environment. Como começam com `NE
 - `app/components/BudgetPanel.tsx`: orçamento do mês (limite por categoria)
 - `app/components/CategoryBreakdown.tsx`: gastos por categoria do período
 - `app/components/CategoryManager.tsx`: criar, renomear e excluir categorias
+- `app/components/GoalsPanel.tsx`: metas de economia (progresso e quanto guardar por mês)
+- `app/components/GoalDetail.tsx`: guardar, retirar e histórico de uma meta
+- `app/components/GoalForm.tsx`: criar, editar e excluir metas
 - `app/components/RecurringManager.tsx`: lançamentos recorrentes (editar ou parar de repetir)
 - `app/components/TransactionModal.tsx`: formulário de lançamento
 - `app/components/UpcomingPanel.tsx`: recorrentes que ainda vão cair no mês
