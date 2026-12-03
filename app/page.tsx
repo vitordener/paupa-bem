@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Download, FileText, SlidersHorizontal, Home as HomeIcon, Paperclip, Bell,
+  ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Download, FileText, SlidersHorizontal, Home as HomeIcon, Paperclip, Bell, FileUp,
   Landmark, LayoutDashboard, LogOut, PiggyBank, Plus, Repeat, Search, Sparkles, Tags, TrendingUp, Wallet, X,
 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
@@ -23,6 +23,7 @@ import AccountsPanel from "@/app/components/AccountsPanel";
 import AccountManager from "@/app/components/AccountManager";
 import { buildCsv, csvFilename, downloadCsv, type CsvRow } from "@/lib/csv";
 import ListFiltersPanel from "@/app/components/ListFiltersPanel";
+import ImportModal from "@/app/components/ImportModal";
 import NotificationsModal from "@/app/components/NotificationsModal";
 import ThemeToggle from "@/app/components/ThemeToggle";
 import InstallPrompt from "@/app/components/InstallPrompt";
@@ -61,6 +62,7 @@ export default function Home() {
   const [loadError, setLoadError] = useState("");
   const [search, setSearch] = useState("");
   const [notifications, setNotifications] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [filters, setFilters] = useState<ListFilters>(NO_FILTERS);
   const [showFilters, setShowFilters] = useState(false);
   const [showAll, setShowAll] = useState(false);
@@ -279,6 +281,14 @@ export default function Home() {
     setForm(null);
     // Se o lançamento caiu em outro mês, mostra esse mês para a pessoa ver o que salvou.
     if (period !== ALL && !saved.date.startsWith(period)) changePeriod(saved.date.slice(0, 7));
+  }
+
+  async function importTransactions(inputs: TransactionInput[]) {
+    const created = await store.importTransactions(inputs);
+    setTransactions(prev => [...created, ...prev].sort(byDateDesc));
+    // Mostra o mês mais recente do extrato.
+    const latest = created.map(t => t.date).sort().at(-1);
+    if (latest && period !== ALL && !latest.startsWith(period)) changePeriod(latest.slice(0, 7));
   }
 
   async function saveInstallments(input: TransactionInput, count: number) {
@@ -520,6 +530,8 @@ export default function Home() {
                   aria-label={filterCount > 0 ? `Filtros (${filterCount} ${filterCount === 1 ? "ativo" : "ativos"})` : "Filtros"}>
                   <SlidersHorizontal size={12}/> Filtros{filterCount > 0 && <span className="chip-count" aria-hidden="true">{filterCount}</span>}
                 </button>
+                <button type="button" className="chip" onClick={() => setImporting(true)} disabled={!loaded || !!loadError}
+                  title="Importar extrato do banco (OFX ou CSV)"><FileUp size={12}/> Importar</button>
                 <button type="button" className="chip" onClick={exportCsv} disabled={!loaded || visible.length === 0}
                   title="Baixar a lista em planilha (abre no Excel)" aria-label={`Exportar ${visible.length} ${visible.length === 1 ? "movimentação" : "movimentações"} em CSV`}><Download size={12}/> CSV</button>
               </div>
@@ -598,6 +610,8 @@ export default function Home() {
         <button type="button" onClick={() => setManager({ limitFor: null })}><Tags size={20}/><span>Categorias</span></button>
       </nav>
 
+      {importing && <ImportModal accounts={accounts} categories={categories} transactions={transactions} defaultAccountId={accountFilter}
+        onImport={importTransactions} onClose={() => setImporting(false)} />}
       {notifications && <NotificationsModal supabase={supabase} onClose={() => setNotifications(false)} />}
       {form && (
         <TransactionModal

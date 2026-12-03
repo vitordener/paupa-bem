@@ -771,4 +771,36 @@ html[data-theme="dark"] .scan-values b {
     border: 1px solid #2c312d;
     color: #cfe2d6
 }
+html[data-theme="dark"] .im-summary {
+    color: #94a29c
+}
+html[data-theme="dark"] .im-summary b {
+    color: var(--ink)
+}
+html[data-theme="dark"] .im-tag.dup {
+    background: #262827;
+    color: #a5b6ac
+}
+html[data-theme="dark"] .im-tag.tr {
+    background: #2b251a;
+    color: #d5a255
+}
+html[data-theme="dark"] .im-list {
+    border: 1px solid var(--line)
+}
+html[data-theme="dark"] .im-row {
+    border-bottom: 1px solid #272927
+}
+html[data-theme="dark"] .im-row input[type=checkbox] {
+    accent-color: var(--green)
+}
+html[data-theme="dark"] .im-info small {
+    color: #78827c
+}
+html[data-theme="dark"] .im-done {
+    color: var(--green)
+}
+html[data-theme="dark"] .im-done p {
+    color: #b0c0b6
+}
 html[data-theme="dark"]{--bg:#121413}

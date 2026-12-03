@@ -15,6 +15,8 @@ export interface Store {
   /** Exclui todas as parcelas de uma compra. */
   deleteInstallments(group: string): Promise<void>;
   deleteTransaction(id: string): Promise<void>;
+  /** Importa vários lançamentos de uma vez (todos ou nenhum). */
+  importTransactions(inputs: TransactionInput[]): Promise<Transaction[]>;
   /** Guarda a foto de um comprovante e devolve o caminho para salvar no lançamento. */
   uploadReceipt(image: Blob): Promise<string>;
   /** Endereço temporário para mostrar a foto. */
@@ -203,6 +205,15 @@ export function supabaseStore(supabase: SupabaseClient): Store {
     async deleteTransaction(id) {
       const { error } = await supabase.from("transactions").delete().eq("id", id);
       if (error) fail(error);
+    },
+
+    async importTransactions(inputs) {
+      const rows = inputs.map(t => ({
+        description: t.title, category_id: t.categoryId, date: t.date, amount: t.amount, type: t.kind, account_id: t.accountId, receipt_path: null,
+      }));
+      const { data, error } = await supabase.from("transactions").insert(rows).select(TX_COLUMNS).returns<TransactionRow[]>();
+      if (error || !data) fail(error);
+      return data.map(fromRow);
     },
 
     async uploadReceipt(image) {
@@ -445,6 +456,13 @@ export function localStore(): Store {
       const d = read();
       d.transactions = d.transactions.filter(t => t.id !== id);
       write();
+    },
+    async importTransactions(inputs) {
+      const d = read();
+      const created: Transaction[] = inputs.map(t => ({ ...t, id: crypto.randomUUID(), recurringId: null, installment: null, receipt: null }));
+      d.transactions.push(...created);
+      write();
+      return created;
     },
     async uploadReceipt(image) {
       // Demonstração: a foto fica no navegador, em texto (data URL).

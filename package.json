@@ -10,7 +10,8 @@
     "dark-css": "node scripts/gen-dark-css.mjs",
     "prebuild": "node scripts/copy-ocr.mjs",
     "predev": "node scripts/copy-ocr.mjs",
-    "test:receipt": "node --no-warnings lib/receiptParse.test.ts"
+    "test:receipt": "node --no-warnings lib/receiptParse.test.ts",
+    "test:statement": "node --no-warnings lib/statement.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",

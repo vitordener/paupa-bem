@@ -248,3 +248,21 @@ button.transaction-row:hover{background:#f6faf7}button.transaction-row:focus-vis
 .scan-title{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:var(--green)}
 .scan-values{display:flex;flex-wrap:wrap;gap:6px}.scan-values b{font-size:12px;background:#fff;border:1px solid #e4ebe6;border-radius:6px;padding:4px 8px;color:#25342b;font-weight:600}
 .scan-actions{display:flex;align-items:center;gap:8px}
+.import-modal.wide{width:min(100%,760px)}
+.import-modal{max-height:min(92vh,900px);display:flex;flex-direction:column;overflow:auto}
+.im-summary{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:11px;color:#7c8983;margin:4px 0 8px}
+.im-summary b{color:var(--ink);overflow-wrap:anywhere}.im-summary .text-button{margin-left:auto}
+.im-tag{display:inline-block;font-size:9px;font-weight:700;border-radius:999px;padding:2px 7px;margin-left:6px;white-space:nowrap}
+.im-summary .im-tag{margin-left:0}
+.im-tag.dup{background:#f1f4f2;color:#617168}.im-tag.tr{background:#fdf4e3;color:#9a6a12}
+.im-list{list-style:none;margin:0 0 10px;padding:0;border:1px solid var(--line);border-radius:10px;max-height:min(50vh,460px);overflow:auto}
+.im-row{display:grid;grid-template-columns:auto auto minmax(0,1fr) 150px auto;align-items:center;gap:9px;padding:8px 10px;border-bottom:1px solid #f0f3f1}
+.im-row:last-child{border-bottom:0}.im-row.off{opacity:.5}
+.im-row input[type=checkbox]{width:16px;height:16px;accent-color:var(--green);margin:0}
+.im-row .transaction-symbol{width:28px;height:28px;border-radius:8px}
+.im-info{display:grid;gap:2px;min-width:0}.im-info b{font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.im-info small{font-size:10px;color:#98a29c}
+.modal .im-cat{height:32px;font-size:11px;padding:0 6px}
+.im-row strong{font-size:11px;white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right;min-width:86px}
+.im-done{display:grid;justify-items:center;gap:6px;text-align:center;color:var(--green);padding:10px 0}
+.im-done p{color:#536158;font-size:13px;line-height:1.5;margin:0 0 8px}
+@media(max-width:760px){.im-row{grid-template-columns:auto auto minmax(0,1fr) auto;row-gap:6px}.im-row .im-cat{grid-column:3 / 5;grid-row:2}.im-row strong{min-width:0}}
