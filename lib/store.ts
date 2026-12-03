@@ -16,6 +16,8 @@ export interface Store {
   /** Exclui todas as parcelas de uma compra. */
   deleteInstallments(group: string): Promise<void>;
   deleteTransaction(id: string): Promise<void>;
+  /** Muda a categoria de vários lançamentos de uma vez. */
+  recategorize(ids: string[], categoryId: string): Promise<void>;
   /** Importa vários lançamentos de uma vez (todos ou nenhum). */
   importTransactions(inputs: TransactionInput[]): Promise<Transaction[]>;
   /** Guarda a foto de um comprovante e devolve o caminho para salvar no lançamento. */
@@ -220,6 +222,13 @@ export function supabaseStore(supabase: SupabaseClient): Store {
       if (error) fail(error);
     },
 
+    async recategorize(ids, categoryId) {
+      // Em lotes, para o endereço da requisição não ficar grande demais.
+      for (let i = 0; i < ids.length; i += 150) {
+        const { error } = await supabase.from("transactions").update({ category_id: categoryId }).in("id", ids.slice(i, i + 150));
+        if (error) fail(error);
+      }
+    },
     async importTransactions(inputs) {
       const rows = inputs.map(t => ({
         description: t.title, category_id: t.categoryId, date: t.date, amount: t.amount, type: t.kind, account_id: t.accountId, receipt_path: null,
@@ -486,6 +495,14 @@ export function localStore(): Store {
     async deleteTransaction(id) {
       const d = read();
       d.transactions = d.transactions.filter(t => t.id !== id);
+      write();
+    },
+    async recategorize(ids, categoryId) {
+      const d = read();
+      const cat = d.categories.find(c => c.id === categoryId);
+      if (!cat) throw new StoreError(OFFLINE);
+      const set = new Set(ids);
+      d.transactions = d.transactions.map(t => (set.has(t.id) && t.kind === cat.kind ? { ...t, categoryId } : t));
       write();
     },
     async importTransactions(inputs) {

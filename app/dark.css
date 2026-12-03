@@ -837,4 +837,15 @@ html[data-theme="dark"] .im-rules li {
 html[data-theme="dark"] .im-rule-text small {
     color: #94a29c
 }
+html[data-theme="dark"] .im-offer {
+    border: 1px solid #2b3b32;
+    background: #222624;
+    color: var(--green)
+}
+html[data-theme="dark"] .im-offer p {
+    color: #b8d7c5
+}
+html[data-theme="dark"] .im-offer small {
+    color: #94a29c
+}
 html[data-theme="dark"]{--bg:#121413}

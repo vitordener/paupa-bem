@@ -295,6 +295,12 @@ export default function Home() {
     if (latest && period !== ALL && !latest.startsWith(period)) changePeriod(latest.slice(0, 7));
   }
 
+  async function recategorize(ids: string[], categoryId: string) {
+    await store.recategorize(ids, categoryId);
+    const set = new Set(ids);
+    setTransactions(prev => prev.map(t => (set.has(t.id) ? { ...t, categoryId } : t)));
+  }
+
   async function saveImportRule(input: Omit<ImportRule, "id">) {
     const saved = await store.saveImportRule(input);
     setImportRules(prev => [...prev.filter(r => !(r.kind === saved.kind && r.pattern === saved.pattern)), saved]);
@@ -627,7 +633,7 @@ export default function Home() {
       </nav>
 
       {importing && <ImportModal accounts={accounts} categories={categories} transactions={transactions} defaultAccountId={accountFilter}
-        rules={importRules} onSaveRule={saveImportRule} onDeleteRule={deleteImportRule}
+        rules={importRules} onSaveRule={saveImportRule} onDeleteRule={deleteImportRule} onRecategorize={recategorize}
         onImport={importTransactions} onClose={() => setImporting(false)} />}
       {notifications && <NotificationsModal supabase={supabase} onClose={() => setNotifications(false)} />}
       {form && (

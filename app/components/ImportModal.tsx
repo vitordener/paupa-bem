@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { ArrowDownLeft, ArrowLeft, ArrowUpRight, CircleCheck, FileUp, Plus, Trash2, WandSparkles, X } from "lucide-react";
+import { ArrowDownLeft, ArrowLeft, ArrowUpRight, CircleCheck, FileUp, History, Plus, Trash2, WandSparkles, X } from "lucide-react";
 import { money, sortCategories, type Account, type Category, type Transaction, type TransactionInput } from "@/lib/finance";
 import {
   decodeStatement, isDuplicate, looksLikeTransfer, matchRule, normalizePattern, parseStatement, StatementError, suggestCategory, suggestPattern,
@@ -50,8 +50,10 @@ function decorate(r: Row, rules: Omit<ImportRule, "id">[], validIds: Set<string>
 
 /** Importar extrato do banco (OFX ou CSV): escolher o arquivo, revisar e importar. */
 export default function ImportModal({
-  accounts, categories, transactions, defaultAccountId, rules, onSaveRule, onDeleteRule, onImport, onClose,
+  accounts, categories, transactions, defaultAccountId, rules, onSaveRule, onDeleteRule, onRecategorize, onImport, onClose,
 }: {
+  /** Muda a categoria de lançamentos já feitos (aplicar uma regra ao passado). */
+  onRecategorize: (ids: string[], categoryId: string) => Promise<void>;
   accounts: Account[];
   categories: Category[];
   transactions: Transaction[];
@@ -73,6 +75,10 @@ export default function ImportModal({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [ruleError, setRuleError] = useState("");
   const [ruleBusy, setRuleBusy] = useState(false);
+  // Oferta de aplicar uma regra aos lançamentos antigos.
+  const [offer, setOffer] = useState<{ rule: ImportRule; ids: string[] } | null>(null);
+  const [offerBusy, setOfferBusy] = useState(false);
+  const [offerDone, setOfferDone] = useState("");
 
   const byKind = useMemo(() => ({
     expense: sortCategories(categories.filter(c => c.kind === "expense")),
@@ -80,6 +86,33 @@ export default function ImportModal({
   }), [categories]);
   const validIds = useMemo(() => new Set(categories.map(c => c.id)), [categories]);
   const catName = (id: string | null) => (id === null ? null : categories.find(c => c.id === id)?.name ?? "?");
+
+  /** Lançamentos antigos que a regra pega e que estão em outra categoria. */
+  function pendingFor(rule: ImportRule, all: ImportRule[]) {
+    if (!rule.categoryId) return [];
+    return transactions.filter(t => t.kind === rule.kind && t.categoryId !== rule.categoryId && matchRule(t.title, t.kind, all)?.id === rule.id);
+  }
+
+  function offerFor(rule: ImportRule, all: ImportRule[]) {
+    setOfferDone("");
+    const ids = pendingFor(rule, all).map(t => t.id);
+    setOffer(ids.length ? { rule, ids } : null);
+  }
+
+  async function applyOffer() {
+    if (!offer?.rule.categoryId) return;
+    setOfferBusy(true);
+    setRuleError("");
+    try {
+      await onRecategorize(offer.ids, offer.rule.categoryId);
+      setOfferDone(`${offer.ids.length} ${offer.ids.length === 1 ? "lançamento foi" : "lançamentos foram"} para ${catName(offer.rule.categoryId)}.`);
+      setOffer(null);
+    } catch (e) {
+      setRuleError(e instanceof StoreError ? e.message : "Não foi possível mudar os lançamentos agora. Tente novamente.");
+    } finally {
+      setOfferBusy(false);
+    }
+  }
 
   async function pick(file: File | undefined) {
     if (!file) return;
@@ -142,6 +175,7 @@ export default function ImportModal({
       // Vale na hora para as linhas deste extrato que a regra pega (inclusive as que a pessoa mexeu).
       setRows(rs => rs && rs.map(r => (matchRule(r.title, r.kind, next)?.id === saved.id ? decorate(r, next, validIds) : r)));
       setDraft(null);
+      offerFor(saved, next);
     } catch (e) {
       setRuleError(e instanceof StoreError ? e.message : "Não foi possível salvar a regra. Tente novamente.");
     } finally {
@@ -153,6 +187,7 @@ export default function ImportModal({
     setRuleError("");
     try {
       await onDeleteRule(rule.id);
+      if (offer?.rule.id === rule.id) setOffer(null);
       const next = rules.filter(r => r.id !== rule.id);
       setRows(rs => rs && rs.map(r => (!r.touched && r.byRule ? decorate(r, next, validIds) : r)));
     } catch (e) {
@@ -174,7 +209,25 @@ export default function ImportModal({
     }
   }
 
-  const close = () => { if (!busy && !ruleBusy) onClose(); };
+  const close = () => { if (!busy && !ruleBusy && !offerBusy) onClose(); };
+
+  const offerBox = offer ? (() => {
+    const pending = transactions.filter(t => offer.ids.includes(t.id));
+    const n = offer.ids.length;
+    return (
+      <div className="im-offer" role="group" aria-label="Aplicar regra aos lançamentos antigos">
+        <History size={16} />
+        <div>
+          <p>{n === 1 ? "Encontrei 1 lançamento antigo" : `Encontrei ${n} lançamentos antigos`} com “{offer.rule.pattern}” em outra categoria. Mudar para <b>{catName(offer.rule.categoryId)}</b>?</p>
+          <small>{pending.slice(0, 3).map(t => `${t.title} (${catName(t.categoryId)})`).join(" · ")}{n > 3 ? ` · e mais ${n - 3}` : ""}</small>
+          <div className="im-offer-actions">
+            <button type="button" className="text-button" onClick={() => setOffer(null)} disabled={offerBusy}>Agora não</button>
+            <button type="button" className="primary-button" onClick={applyOffer} disabled={offerBusy}>{offerBusy ? "Mudando..." : n === 1 ? "Mudar 1 lançamento" : `Mudar ${n} lançamentos`}</button>
+          </div>
+        </div>
+      </div>
+    );
+  })() : offerDone ? <p className="form-info im-offer-done" role="status"><CircleCheck size={13} className="inline-icon" /> {offerDone}</p> : null;
 
   const ruleEditor = draft && (
     <div className="im-rule-form" role="group" aria-label="Nova regra">
@@ -217,6 +270,7 @@ export default function ImportModal({
           <div><span className="eyebrow">IMPORTAR</span><h2 id="im-title">{showRules ? "Regras de importação" : "Extrato do banco"}</h2></div>
           <button type="button" className="icon-button" aria-label="Fechar" onClick={close}><X size={18} /></button>
         </div>
+        {offerBox}
 
         {showRules ? (
           <>
@@ -234,6 +288,13 @@ export default function ImportModal({
                       <b>“{r.pattern}”</b>
                       <small>{r.categoryId === null ? "não importar" : catName(r.categoryId)}</small>
                     </span>
+                    {(() => {
+                      const n = pendingFor(r, rules).length;
+                      return n > 0 && offer?.rule.id !== r.id ? (
+                        <button type="button" className="text-button im-apply-old" onClick={() => offerFor(r, rules)}
+                          title="Mudar a categoria dos lançamentos antigos que esta regra pega">Aplicar a {n} {n === 1 ? "antigo" : "antigos"}</button>
+                      ) : null;
+                    })()}
                     <button type="button" className="icon-button" aria-label={`Excluir regra ${r.pattern}`} onClick={() => removeRule(r)}><Trash2 size={15} /></button>
                   </li>
                 ))}

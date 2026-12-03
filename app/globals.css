@@ -285,4 +285,12 @@ button.transaction-row:hover{background:#f6faf7}button.transaction-row:focus-vis
 .im-rules .transaction-symbol{width:26px;height:26px;border-radius:8px}
 .im-rule-text{display:grid;gap:2px;flex:1;min-width:0}.im-rule-text b{font-size:12px;font-weight:600;overflow-wrap:anywhere}.im-rule-text small{font-size:10px;color:#7c8983}
 .im-rules .icon-button{width:32px;height:32px}
+.im-offer{display:flex;gap:10px;align-items:flex-start;border:1px solid #cfe6d8;background:#f2f8f4;border-radius:10px;padding:12px;margin:-6px 0 14px;color:var(--green)}
+.im-offer>svg{flex-shrink:0;margin-top:2px}.im-offer>div{flex:1;min-width:0}
+.im-offer p{margin:0 0 4px;font-size:12px;line-height:1.5;color:#2f4a3c}
+.im-offer small{display:block;font-size:10px;color:#7c8983;line-height:1.45;overflow-wrap:anywhere}
+.im-offer-actions{display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:10px}
+.im-offer-actions .primary-button{padding:9px 13px}
+.im-offer-done{margin:-6px 0 14px;display:flex;align-items:center;gap:6px}
+.im-apply-old{white-space:nowrap}
 @media(max-width:760px){.im-row{grid-template-columns:auto auto minmax(0,1fr) auto;row-gap:6px}.im-row .im-cat{grid-column:3 / 4;grid-row:2}.im-row .im-rule-btn{grid-column:4;grid-row:2;justify-self:end}.im-row strong{min-width:0;grid-column:4;grid-row:1}.im-rule-form .form-two{grid-template-columns:1fr;gap:0}}

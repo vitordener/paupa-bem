@@ -56,7 +56,7 @@ No Render, as mesmas duas variáveis ficam em Environment. Como começam com `NE
 - `app/components/UpcomingPanel.tsx`: recorrentes que ainda vão cair no mês
 - `app/components/ListFiltersPanel.tsx`: filtros da lista (tipo, faixa de valor e intervalo de datas)
 - `app/components/ReceiptField.tsx`: anexar, ver, trocar e remover a foto do comprovante
-- `app/components/ImportModal.tsx`: importa o extrato do banco (OFX ou CSV), marca duplicados e transferências, sugere categorias e gerencia as regras de importação ("uber" → Transporte)
+- `app/components/ImportModal.tsx`: importa o extrato do banco (OFX ou CSV), marca duplicados e transferências, sugere categorias e gerencia as regras de importação ("uber" → Transporte), com opção de aplicar a regra aos lançamentos antigos
 - `app/components/NotificationsModal.tsx`: ativar o resumo do mês por notificação no aparelho
 - `app/components/InstallPrompt.tsx`: convite para instalar o app no celular (Android e iPhone)
 - `app/components/PwaSetup.tsx`: registra o service worker (só em produção)
