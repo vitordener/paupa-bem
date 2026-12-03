@@ -753,4 +753,22 @@ html[data-theme="dark"] .nt-status {
 html[data-theme="dark"] .nt-status.on {
     color: var(--green)
 }
+html[data-theme="dark"] .scan-note {
+    color: #94a29c
+}
+html[data-theme="dark"] .scan-note.ok {
+    color: var(--green)
+}
+html[data-theme="dark"] .scan-found {
+    border: 1px solid #293b31;
+    background: #212623
+}
+html[data-theme="dark"] .scan-title {
+    color: var(--green)
+}
+html[data-theme="dark"] .scan-values b {
+    background: #1e1e1e;
+    border: 1px solid #2c312d;
+    color: #cfe2d6
+}
 html[data-theme="dark"]{--bg:#121413}

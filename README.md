@@ -65,6 +65,7 @@ No Render, as mesmas duas variáveis ficam em Environment. Como começam com `NE
 - `lib/finance.ts`: tipos e cálculos (valores, datas, períodos)
 - `lib/csv.ts`: exportar movimentações em CSV (formato do Excel brasileiro)
 - `lib/receipt.ts`: reduz a foto do comprovante (máx. 1600px, JPEG) antes de enviar
+- `lib/ocr.ts` e `lib/receiptParse.ts`: lê a foto do comprovante no aparelho (Tesseract, grátis) e acha valor, data e estabelecimento. Testes: `npm run test:receipt`. Os arquivos do OCR são copiados para `public/ocr` no build (`scripts/copy-ocr.mjs`)
 - `lib/push.ts`: notificações (Web Push): ativar, desativar e enviar teste
 - `supabase/functions/monthly-summary`: função que monta e envia o resumo (agendada todo dia 1º às 9h de Brasília). As chaves VAPID ficam no Vault do Supabase
 - `lib/store.ts`: acesso aos dados (Supabase ou navegador, com a mesma interface)

@@ -1,13 +1,24 @@
 "use client";
 
-import { useState } from "react";
-import { CreditCard, Plus, Repeat, Trash2, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { CreditCard, Plus, Repeat, ScanText, Sparkles, Trash2, X } from "lucide-react";
 import {
-  amountToInput, money, parseAmount, sortCategories, splitInstallments,
+  amountToInput, money, parseAmount, sortCategories, splitInstallments, todayLocal,
   type Account, type Category, type Kind, type RecurringInput, type RecurringRule, type Transaction, type TransactionInput,
 } from "@/lib/finance";
 import { StoreError } from "@/lib/store";
 import ReceiptField, { type ReceiptDraft } from "@/app/components/ReceiptField";
+import type { ReceiptGuess } from "@/lib/ocr";
+
+type Scan =
+  | { status: "idle" }
+  | { status: "reading"; pct: number }
+  | { status: "found"; guess: ReceiptGuess }
+  | { status: "applied" }
+  | { status: "none" }
+  | { status: "error" };
+
+const brDate = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
 const NEW_CATEGORY = "__new__";
 const messageOf = (e: unknown) => (e instanceof StoreError ? e.message : "Não foi possível concluir agora. Tente novamente.");
@@ -52,6 +63,31 @@ export default function TransactionModal({
   const [accountId, setAccountId] = useState<string>((editing ? editing.accountId : defaultAccountId) ?? "");
   const [date, setDate] = useState(editing?.date ?? defaultDate);
   const [receipt, setReceipt] = useState<ReceiptDraft>(editing?.receipt ? { kind: "saved", path: editing.receipt } : { kind: "none" });
+  const [scan, setScan] = useState<Scan>({ status: "idle" });
+
+  // Foto nova: lê no aparelho e sugere valor, data e descrição.
+  const newBlob = receipt.kind === "new" ? receipt.blob : null;
+  useEffect(() => {
+    if (!newBlob) { setScan({ status: "idle" }); return; }
+    let alive = true;
+    setScan({ status: "reading", pct: 0 });
+    import("@/lib/ocr")
+      .then(({ readReceipt }) => readReceipt(newBlob, todayLocal(), pct => { if (alive) setScan({ status: "reading", pct }); }))
+      .then(guess => {
+        if (!alive) return;
+        setScan(guess.amount !== null || guess.date !== null || guess.merchant ? { status: "found", guess } : { status: "none" });
+      })
+      .catch(() => { if (alive) setScan({ status: "error" }); });
+    return () => { alive = false; };
+  }, [newBlob]);
+
+  function applyGuess(g: ReceiptGuess) {
+    if (g.amount !== null) setAmount(amountToInput(g.amount));
+    if (g.date) setDate(g.date);
+    if (g.merchant && !title.trim()) setTitle(g.merchant);
+    setError("");
+    setScan({ status: "applied" });
+  }
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<"" | "save" | "delete" | "category">("");
   // Criação rápida de categoria dentro do formulário.
@@ -155,6 +191,33 @@ export default function TransactionModal({
           <button type="button" className={kind === "income" ? "selected income-tab" : ""} onClick={() => changeKind("income")}>Receita</button>
         </div>
 
+        {!(repeat && !editing) && (
+          <>
+            <ReceiptField value={receipt} onChange={d => { setReceipt(d); setError(""); }} getUrl={receipts.url}
+              disabled={!!busy} onError={setError} />
+            {scan.status === "reading" && (
+              <p className="scan-note" role="status"><ScanText size={13} /> Lendo o comprovante{scan.pct > 0 ? `... ${scan.pct}%` : "... (na primeira vez demora um pouco mais)"}</p>
+            )}
+            {scan.status === "found" && (
+              <div className="scan-found" role="status">
+                <span className="scan-title"><Sparkles size={13} /> Encontrei no comprovante:</span>
+                <span className="scan-values">
+                  {scan.guess.amount !== null && <b>{money(scan.guess.amount)}</b>}
+                  {scan.guess.date && <b>{brDate(scan.guess.date)}</b>}
+                  {scan.guess.merchant && <b>{scan.guess.merchant}</b>}
+                </span>
+                <span className="scan-actions">
+                  <button type="button" className="chip chip-active" onClick={() => applyGuess(scan.guess)}>Preencher</button>
+                  <button type="button" className="text-button" onClick={() => setScan({ status: "idle" })}>Ignorar</button>
+                </span>
+              </div>
+            )}
+            {scan.status === "applied" && <p className="scan-note ok" role="status"><Sparkles size={13} /> Preenchido pelo comprovante. Confira antes de salvar.</p>}
+            {scan.status === "none" && <p className="scan-note" role="status"><ScanText size={13} /> Não consegui ler o valor nem a data. Preencha à mão.</p>}
+            {scan.status === "error" && <p className="scan-note" role="status"><ScanText size={13} /> Não foi possível ler a foto agora. Preencha à mão.</p>}
+          </>
+        )}
+
         <label>Descrição
           <input required value={title} onChange={e => setTitle(e.target.value)} placeholder="Ex.: Supermercado" />
         </label>
@@ -240,11 +303,6 @@ export default function TransactionModal({
               {onOpenRecurring && <> <button type="button" className="link-button" onClick={onOpenRecurring}>Editar a recorrência</button></>}
             </span>
           </p>
-        )}
-
-        {!(repeat && !editing) && (
-          <ReceiptField value={receipt} onChange={d => { setReceipt(d); setError(""); }} getUrl={receipts.url}
-            disabled={!!busy} onError={setError} />
         )}
 
         {error && <p className="form-error" role="alert">{error}</p>}

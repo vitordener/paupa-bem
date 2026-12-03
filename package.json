@@ -7,14 +7,19 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "dark-css": "node scripts/gen-dark-css.mjs"
+    "dark-css": "node scripts/gen-dark-css.mjs",
+    "prebuild": "node scripts/copy-ocr.mjs",
+    "predev": "node scripts/copy-ocr.mjs",
+    "test:receipt": "node --no-warnings lib/receiptParse.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",
+    "@tesseract.js-data/por": "1.0.0",
     "lucide-react": "^0.468.0",
     "next": "^15.2.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "tesseract.js": "6.0.1"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
