@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CreditCard, Plus, Repeat, ScanText, Sparkles, Trash2, X } from "lucide-react";
 import {
   amountToInput, money, parseAmount, sortCategories, splitInstallments, todayLocal,
@@ -9,6 +9,7 @@ import {
 import { StoreError } from "@/lib/store";
 import ReceiptField, { type ReceiptDraft } from "@/app/components/ReceiptField";
 import type { ReceiptGuess } from "@/lib/ocr";
+import { findCategory, type CategoryMatch, type ImportRule } from "@/lib/statement";
 
 type Scan =
   | { status: "idle" }
@@ -26,8 +27,11 @@ const messageOf = (e: unknown) => (e instanceof StoreError ? e.message : "Não f
 export default function TransactionModal({
   editing, categories, defaultDate, onSave, onSaveRecurring, onDelete, onCreateCategory, onClose,
   initialRepeat = false, rule = null, onOpenRecurring, accounts = [], defaultAccountId = null,
-  onSaveInstallments, onDeleteInstallments, receipts,
+  onSaveInstallments, onDeleteInstallments, receipts, history = [], rules = [],
 }: {
+  /** Lançamentos e regras de importação, para sugerir a categoria enquanto a pessoa digita. */
+  history?: Transaction[];
+  rules?: ImportRule[];
   /** Fotos de comprovante (enviar, mostrar e apagar). */
   receipts: {
     upload: (image: Blob) => Promise<string>;
@@ -64,6 +68,18 @@ export default function TransactionModal({
   const [date, setDate] = useState(editing?.date ?? defaultDate);
   const [receipt, setReceipt] = useState<ReceiptDraft>(editing?.receipt ? { kind: "saved", path: editing.receipt } : { kind: "none" });
   const [scan, setScan] = useState<Scan>({ status: "idle" });
+  // Categoria sugerida pela descrição (só em lançamentos novos, até a pessoa escolher uma à mão).
+  const [picked, setPicked] = useState(!!editing);
+  const [auto, setAuto] = useState<CategoryMatch | null>(null);
+  const past = useMemo(() => history.map(t => ({ title: t.title, categoryId: t.categoryId, kind: t.kind })), [history]);
+  useEffect(() => {
+    if (picked) return;
+    const text = title.trim();
+    const match = text.length >= 3 ? findCategory(text, kind, categories, past, rules) : null;
+    if (match) { setCategoryId(match.id); setAuto(match); }
+    else if (auto) { setCategoryId(firstOf(kind)); setAuto(null); }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- só reage ao texto e ao tipo
+  }, [title, kind, picked]);
 
   // Foto nova: lê no aparelho e sugere valor, data e descrição.
   const newBlob = receipt.kind === "new" ? receipt.blob : null;
@@ -120,6 +136,8 @@ export default function TransactionModal({
     try {
       const created = await onCreateCategory(newCategory, kind);
       setCategoryId(created.id);
+      setPicked(true);
+      setAuto(null);
       setNewCategory(null);
     } catch (e) {
       setError(messageOf(e));
@@ -221,6 +239,12 @@ export default function TransactionModal({
         <label>Descrição
           <input required value={title} onChange={e => setTitle(e.target.value)} placeholder="Ex.: Supermercado" />
         </label>
+        {auto && (
+          <p className="scan-note cat-hint" role="status">
+            <Sparkles size={13} /> <span>Categoria <b>{categories.find(c => c.id === auto.id)?.name}</b>{" "}
+              {auto.source === "rule" ? <>pela sua regra “{auto.pattern}”</> : auto.source === "history" ? "pelo que você já lançou" : "pelo nome"}.</span>
+          </p>
+        )}
         <div className={accounts.length > 0 ? "form-two" : undefined}>
           <label>Valor (R$)
             <input required inputMode="decimal" value={amount} onChange={e => { setAmount(e.target.value); setError(""); }} placeholder="0,00" />
@@ -240,7 +264,7 @@ export default function TransactionModal({
             <label>Categoria
               <select value={categoryId} onChange={e => {
                 if (e.target.value === NEW_CATEGORY) { setNewCategory(""); setError(""); }
-                else setCategoryId(e.target.value);
+                else { setCategoryId(e.target.value); setPicked(true); setAuto(null); }
               }}>
                 {options.length === 0 && <option value="">Nenhuma categoria</option>}
                 {options.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}

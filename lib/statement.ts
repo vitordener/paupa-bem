@@ -166,25 +166,48 @@ const words = (s: string) => norm(s).replace(/[^a-z0-9 ]/g, " ").split(/\s+/).fi
 export type CategoryInfo = { id: string; name: string; kind: "income" | "expense" };
 export type PastTransaction = { title: string; categoryId: string; kind: "income" | "expense" };
 
-/** Categoria sugerida: primeiro pelo que a pessoa já lançou com descrição parecida, depois por palavras-chave. */
-export function suggestCategory(description: string, kind: "income" | "expense", categories: CategoryInfo[], past: PastTransaction[]) {
+export type CategoryMatch = { id: string; source: "rule" | "history" | "keyword"; pattern?: string };
+
+/**
+ * Categoria que combina com a descrição, ou null se nada combinar:
+ * 1) regra da pessoa; 2) lançamentos antigos com descrição parecida (igual vale mais); 3) palavras-chave.
+ */
+export function findCategory(
+  description: string, kind: "income" | "expense", categories: CategoryInfo[], past: PastTransaction[],
+  rules: Omit<ImportRule, "id">[] = [],
+): CategoryMatch | null {
   const options = categories.filter(c => c.kind === kind);
+  const valid = (id: string | null | undefined) => !!id && options.some(c => c.id === id);
+  const rule = matchRule(description, kind, rules);
+  if (rule && valid(rule.categoryId)) return { id: rule.categoryId!, source: "rule", pattern: rule.pattern };
+
   const target = new Set(words(description));
   if (target.size) {
+    const exact = normalizePattern(description);
     const score = new Map<string, number>();
     for (const t of past) {
       if (t.kind !== kind) continue;
       const common = words(t.title).filter(w => target.has(w)).length;
-      if (common) score.set(t.categoryId, (score.get(t.categoryId) ?? 0) + common);
+      if (!common) continue;
+      const bonus = normalizePattern(t.title) === exact ? 5 : 0;
+      score.set(t.categoryId, (score.get(t.categoryId) ?? 0) + common + bonus);
     }
-    const best = [...score.entries()].sort((a, b) => b[1] - a[1])[0];
-    if (best && options.some(c => c.id === best[0])) return best[0];
+    const best = [...score.entries()].filter(([id]) => valid(id)).sort((a, b) => b[1] - a[1])[0];
+    if (best) return { id: best[0], source: "history" };
   }
   const text = ` ${norm(description)} `;
   for (const [re, name] of KEYWORDS) {
     const cat = options.find(c => norm(c.name) === norm(name));
-    if (cat && re.test(text)) return cat.id;
+    if (cat && re.test(text)) return { id: cat.id, source: "keyword" };
   }
+  return null;
+}
+
+/** Categoria sugerida na importação: a que combinar ou, sem nada, "Outros". */
+export function suggestCategory(description: string, kind: "income" | "expense", categories: CategoryInfo[], past: PastTransaction[]) {
+  const found = findCategory(description, kind, categories, past);
+  if (found) return found.id;
+  const options = categories.filter(c => c.kind === kind);
   return (options.find(c => norm(c.name) === "outros") ?? options[0])?.id ?? "";
 }
 

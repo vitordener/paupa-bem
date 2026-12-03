@@ -648,6 +648,8 @@ export default function Home() {
           onDelete={deleteTransaction}
           receipts={receipts}
           onCreateCategory={createCategory}
+          history={transactions}
+          rules={importRules}
           onClose={() => setForm(null)}
         />
       )}

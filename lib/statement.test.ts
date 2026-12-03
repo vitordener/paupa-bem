@@ -1,5 +1,5 @@
 // Testes da importação de extratos. Rode com:  npm run test:statement
-import { isDuplicate, looksLikeTransfer, matchRule, normalizePattern, suggestPattern, parseDay, parseMoney, parseStatement, suggestCategory } from "./statement.ts";
+import { findCategory, isDuplicate, looksLikeTransfer, matchRule, normalizePattern, suggestPattern, parseDay, parseMoney, parseStatement, suggestCategory } from "./statement.ts";
 
 let failed = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -111,5 +111,20 @@ eq("regras", [
   matchRule("Pix enviado - João Silva", "expense", rules),
   matchRule("Ifood", "expense", rules),
 ], ["tra", "ali", null, "sal", null, null]);
+
+const hist = [
+  { title: "Mercado Central", categoryId: "ali", kind: "expense" as const },
+  { title: "Mercado Central", categoryId: "ali", kind: "expense" as const },
+  { title: "Central de Pets", categoryId: "pet", kind: "expense" as const },
+];
+eq("categoria ao digitar", [
+  findCategory("uber", "expense", cats, hist, rules),
+  findCategory("mercado central", "expense", cats, hist),
+  findCategory("Central", "expense", cats, hist),
+  findCategory("Netflix", "expense", cats, hist),
+  findCategory("Ifood", "expense", cats, hist),
+  findCategory("xyz qualquer", "expense", cats, hist),
+  findCategory("ab", "expense", cats, hist),
+], [{ id: "tra", source: "rule", pattern: "uber" }, { id: "ali", source: "history" }, { id: "ali", source: "history" }, null, { id: "ali", source: "keyword" }, null, null]);
 
 if (failed) process.exit(1);

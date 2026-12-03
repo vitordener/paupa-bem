@@ -52,7 +52,7 @@ No Render, as mesmas duas variáveis ficam em Environment. Como começam com `NE
 - `app/components/GoalDetail.tsx`: guardar, retirar e histórico de uma meta
 - `app/components/GoalForm.tsx`: criar, editar e excluir metas
 - `app/components/RecurringManager.tsx`: lançamentos recorrentes (editar ou parar de repetir)
-- `app/components/TransactionModal.tsx`: formulário de lançamento
+- `app/components/TransactionModal.tsx`: formulário de lançamento (sugere a categoria enquanto você digita: regra, histórico ou palavra-chave, via `findCategory` em `lib/statement.ts`)
 - `app/components/UpcomingPanel.tsx`: recorrentes que ainda vão cair no mês
 - `app/components/ListFiltersPanel.tsx`: filtros da lista (tipo, faixa de valor e intervalo de datas)
 - `app/components/ReceiptField.tsx`: anexar, ver, trocar e remover a foto do comprovante
