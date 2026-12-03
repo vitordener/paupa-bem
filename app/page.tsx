@@ -6,7 +6,9 @@ import {
   CreditCard, FileText, LayoutDashboard, LogOut, Plus, Search, Settings,
   Sparkles, Target, TrendingUp, Wallet, X
 } from "lucide-react";
+import type { Session } from "@supabase/supabase-js";
 import { hasSupabaseConfig, supabase } from "@/lib/supabase";
+import AuthScreen from "@/app/components/AuthScreen";
 
 type Transaction = {
   id: string;
@@ -76,12 +78,13 @@ const fromRow = (row: TransactionRow): Transaction => ({
   kind: row.type,
 });
 
-async function fetchTransactions() {
+async function fetchTransactions(): Promise<Transaction[] | null> {
   if (!supabase) return null;
   const { data, error } = await supabase
     .from("transactions")
-    .select("*")
+    .select("id, description, category, date, amount, type")
     .order("date", { ascending: false })
+    .order("created_at", { ascending: false })
     .limit(100)
     .returns<TransactionRow[]>();
   if (error || !data) return null;
@@ -109,6 +112,13 @@ export default function Home() {
   const [formError, setFormError] = useState("");
   // Data/hora só é definida no navegador, para o cabeçalho refletir o horário local do usuário.
   const [now, setNow] = useState<Date | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  // Sessão de login (só existe no modo Supabase).
+  const [session, setSession] = useState<Session | null>(null);
+  const [authReady, setAuthReady] = useState(!hasSupabaseConfig);
+  const userId = session?.user.id;
+  const userEmail = session?.user.email ?? "";
 
   useEffect(() => {
     setNow(new Date());
@@ -116,20 +126,39 @@ export default function Home() {
     return () => clearInterval(timer);
   }, []);
 
+  // Acompanha login/logout.
   useEffect(() => {
-    const load = async () => {
-      const remote = await fetchTransactions();
-      if (remote) {
-        setTransactions(remote);
-        setLoaded(true);
-        return;
-      }
-      const saved = localStorage.getItem("poupabem-transactions");
-      setTransactions(saved ? JSON.parse(saved) : initialTransactions);
-      setLoaded(true);
-    };
-    load();
+    if (!supabase) return;
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      setAuthReady(true);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
+    return () => sub.subscription.unsubscribe();
   }, []);
+
+  // Carrega os lançamentos: do banco (usuário logado) ou do navegador (modo demonstração).
+  useEffect(() => {
+    if (!hasSupabaseConfig) {
+      let saved: Transaction[] | null = null;
+      try { saved = JSON.parse(localStorage.getItem("poupabem-transactions") ?? "null"); } catch { saved = null; }
+      setTransactions(saved ?? initialTransactions);
+      setLoaded(true);
+      return;
+    }
+    setTransactions([]);
+    setLoaded(false);
+    setLoadError("");
+    if (!userId) return;
+    let cancelled = false;
+    fetchTransactions().then(remote => {
+      if (cancelled) return;
+      if (remote) setTransactions(remote);
+      else setLoadError("Não foi possível carregar seus lançamentos. Recarregue a página para tentar de novo.");
+      setLoaded(true);
+    });
+    return () => { cancelled = true; };
+  }, [userId]);
 
   useEffect(() => {
     if (loaded && !hasSupabaseConfig) localStorage.setItem("poupabem-transactions", JSON.stringify(transactions));
@@ -150,16 +179,18 @@ export default function Home() {
       id: crypto.randomUUID(), title: title.trim(), category, date, amount: numeric, kind
     };
     if (supabase) {
-      const { error } = await supabase.from("transactions").insert({
+      setSaving(true);
+      const { data, error } = await supabase.from("transactions").insert({
         description: item.title, category: item.category, date: item.date,
         amount: item.amount, type: item.kind
-      });
-      if (error) {
-        alert("Não foi possível salvar no Supabase. Confira a configuração e a tabela transactions.");
+      }).select("id, description, category, date, amount, type").single<TransactionRow>();
+      setSaving(false);
+      if (error || !data) {
+        setFormError("Não foi possível salvar agora. Verifique sua conexão e tente novamente.");
         return;
       }
-      const remote = await fetchTransactions();
-      if (remote) setTransactions(remote);
+      const saved = fromRow(data);
+      setTransactions(prev => [saved, ...prev].sort((a, b) => b.date.localeCompare(a.date)));
     } else {
       setTransactions(prev => [item, ...prev]);
     }
@@ -182,6 +213,15 @@ export default function Home() {
     : " ";
   const greeting = now ? greetingFor(now) : "Olá";
 
+  async function signOut() {
+    if (supabase) await supabase.auth.signOut();
+  }
+
+  if (supabase && !authReady) return <main className="auth-shell"><div className="loading">Carregando...</div></main>;
+  if (supabase && !session) return <AuthScreen supabase={supabase} />;
+
+  const initial = (userEmail[0] ?? "V").toUpperCase();
+
   return (
     <main className="app-shell">
       <aside className="sidebar">
@@ -198,20 +238,21 @@ export default function Home() {
         <div className="sidebar-bottom">
           <div className="help-card"><div className="help-icon"><CircleHelp size={18}/></div><b>Precisa de ajuda?</b><p>Estamos aqui para deixar sua vida financeira mais simples.</p><button>Central de ajuda</button></div>
           <a className="nav-item"><Settings size={18}/> Configurações</a>
-          <a className="nav-item"><LogOut size={18}/> Sair</a>
-          <div className="profile"><div className="avatar">V</div><div><b>Minha conta</b><small>Plano gratuito</small></div><ChevronDown size={16}/></div>
+          {supabase && <button type="button" className="nav-item" onClick={signOut}><LogOut size={18}/> Sair</button>}
+          <div className="profile"><div className="avatar">{initial}</div><div><b>Minha conta</b><small title={userEmail}>{userEmail || "Modo demonstração"}</small></div><ChevronDown size={16}/></div>
         </div>
       </aside>
 
       <section className="main-area">
         <header className="topbar">
           <div className="breadcrumb">Workspace <span>/</span> <b>Visão geral</b></div>
-          <div className="top-actions"><button className="icon-button" aria-label="Notificações"><Bell size={18}/></button><div className="top-avatar">V</div></div>
+          <div className="top-actions"><button className="icon-button" aria-label="Notificações"><Bell size={18}/></button><div className="top-avatar">{initial}</div></div>
         </header>
         <div className="content">
           <div className="welcome-row"><div><div className="eyebrow">{weekdayLine}</div><h1>{greeting}! 👋</h1><p>Aqui está o resumo da sua vida financeira.</p></div><button className="primary-button" onClick={openModal}><Plus size={18}/> Nova movimentação</button></div>
 
           {!hasSupabaseConfig && <div className="notice"><Sparkles size={17}/><span><b>Modo demonstração:</b> seus lançamentos ficam salvos neste navegador. Configure o Supabase para usar um banco de dados online.</span></div>}
+          {loadError && <p className="form-error" role="alert">{loadError}</p>}
 
           <div className="summary-grid">
             <div className="summary-card balance-card"><div className="card-top"><span>Saldo do período</span><span className="round-icon"><Wallet size={17}/></span></div><div className="big-number">{money(balance)}</div><div className="card-foot"><span className="positive"><TrendingUp size={14}/> Saldo acumulado</span><span className="muted">desde o início</span></div></div>
@@ -223,7 +264,7 @@ export default function Home() {
           <div className="section-grid">
             <div className="panel transactions-panel"><div className="panel-heading"><div><h2>Movimentações recentes</h2><p>Acompanhe suas últimas entradas e saídas.</p></div><button className="text-button">Ver todas</button></div>
               <div className="table-tools"><div className="search-box"><Search size={16}/><input placeholder="Buscar movimentação..." value={search} onChange={e => setSearch(e.target.value)}/></div><button className="filter-button"><CalendarDays size={15}/> Período</button></div>
-              <div className="transaction-list">{visible.length === 0 ? <div className="empty">Nenhuma movimentação encontrada.</div> : visible.slice(0, 8).map(t => <div className="transaction-row" key={t.id}><div className={`transaction-symbol ${t.kind}`} >{t.kind === "income" ? <ArrowDownLeft size={18}/> : <ArrowUpRight size={18}/>}</div><div className="transaction-info"><b>{t.title}</b><span>{t.category} · {new Date(`${t.date}T12:00:00`).toLocaleDateString("pt-BR")}</span></div><strong className={t.kind === "income" ? "amount-in" : "amount-out"}>{t.kind === "income" ? "+" : "−"} {money(t.amount)}</strong></div>)}</div>
+              <div className="transaction-list">{!loaded ? <div className="empty">Carregando...</div> : visible.length === 0 ? <div className="empty">{transactions.length === 0 ? "Nenhuma movimentação ainda. Clique em \u201cNova movimentação\u201d para começar." : "Nenhuma movimentação encontrada."}</div> : visible.slice(0, 8).map(t => <div className="transaction-row" key={t.id}><div className={`transaction-symbol ${t.kind}`} >{t.kind === "income" ? <ArrowDownLeft size={18}/> : <ArrowUpRight size={18}/>}</div><div className="transaction-info"><b>{t.title}</b><span>{t.category} · {new Date(`${t.date}T12:00:00`).toLocaleDateString("pt-BR")}</span></div><strong className={t.kind === "income" ? "amount-in" : "amount-out"}>{t.kind === "income" ? "+" : "−"} {money(t.amount)}</strong></div>)}</div>
             </div>
             <div className="panel side-panel"><div className="panel-heading"><div><h2>Organize seu dinheiro</h2><p>Pequenos passos fazem diferença.</p></div></div><div className="feature-tile"><div className="feature-icon"><Target size={20}/></div><div><b>Crie sua primeira meta</b><p>Planeje uma conquista e acompanhe seu progresso.</p></div><span>→</span></div><div className="feature-tile"><div className="feature-icon lilac"><Sparkles size={20}/></div><div><b>Leitura inteligente</b><p>Em breve: fotografe um comprovante e deixe a IA organizar os dados.</p></div><span>→</span></div><div className="tip-box"><Sparkles size={17}/><div><b>Dica PoupaBem</b><p>Registre suas despesas assim que acontecerem. Isso ajuda a manter seu orçamento atualizado.</p></div></div></div>
           </div>
@@ -231,7 +272,7 @@ export default function Home() {
         </div>
       </section>
 
-      {modalOpen && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setModalOpen(false); }}><form className="modal" onSubmit={addTransaction}><div className="modal-head"><div><span className="eyebrow">NOVO LANÇAMENTO</span><h2>Adicionar movimentação</h2></div><button type="button" className="icon-button" onClick={() => setModalOpen(false)}><X size={18}/></button></div><div className="segmented"><button type="button" className={kind === "expense" ? "selected expense-tab" : ""} onClick={() => changeKind("expense")}>Despesa</button><button type="button" className={kind === "income" ? "selected income-tab" : ""} onClick={() => changeKind("income")}>Receita</button></div><label>Descrição<input required value={title} onChange={e => setTitle(e.target.value)} placeholder="Ex.: Supermercado"/></label><label>Valor (R$)<input required inputMode="decimal" value={amount} onChange={e => { setAmount(e.target.value); setFormError(""); }} placeholder="0,00"/></label><div className="form-two"><label>Categoria<select value={category} onChange={e => setCategory(e.target.value)}>{categoriesFor(kind).map(c => <option key={c}>{c}</option>)}</select></label><label>Data<input type="date" required value={date} onChange={e => setDate(e.target.value)}/></label></div>{formError && <p className="form-error" role="alert">{formError}</p>}<button className="primary-button submit-button" type="submit">Salvar movimentação</button><p className="form-note">Você poderá editar e categorizar seus lançamentos nas próximas etapas.</p></form></div>}
+      {modalOpen && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setModalOpen(false); }}><form className="modal" onSubmit={addTransaction}><div className="modal-head"><div><span className="eyebrow">NOVO LANÇAMENTO</span><h2>Adicionar movimentação</h2></div><button type="button" className="icon-button" onClick={() => setModalOpen(false)}><X size={18}/></button></div><div className="segmented"><button type="button" className={kind === "expense" ? "selected expense-tab" : ""} onClick={() => changeKind("expense")}>Despesa</button><button type="button" className={kind === "income" ? "selected income-tab" : ""} onClick={() => changeKind("income")}>Receita</button></div><label>Descrição<input required value={title} onChange={e => setTitle(e.target.value)} placeholder="Ex.: Supermercado"/></label><label>Valor (R$)<input required inputMode="decimal" value={amount} onChange={e => { setAmount(e.target.value); setFormError(""); }} placeholder="0,00"/></label><div className="form-two"><label>Categoria<select value={category} onChange={e => setCategory(e.target.value)}>{categoriesFor(kind).map(c => <option key={c}>{c}</option>)}</select></label><label>Data<input type="date" required value={date} onChange={e => setDate(e.target.value)}/></label></div>{formError && <p className="form-error" role="alert">{formError}</p>}<button className="primary-button submit-button" type="submit" disabled={saving}>{saving ? "Salvando..." : "Salvar movimentação"}</button><p className="form-note">Você poderá editar e categorizar seus lançamentos nas próximas etapas.</p></form></div>}
     </main>
   );
 }
