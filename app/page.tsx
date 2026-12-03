@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Download, FileText, SlidersHorizontal, Home as HomeIcon, Paperclip, Bell, FileUp,
+  ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarRange, ChevronLeft, ChevronRight, Download, FileText, SlidersHorizontal, Home as HomeIcon, Paperclip, Bell, FileUp,
   Landmark, LayoutDashboard, LogOut, PiggyBank, Plus, Repeat, Search, Sparkles, Tags, TrendingUp, Wallet, X,
 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
@@ -29,6 +29,7 @@ import NotificationsModal from "@/app/components/NotificationsModal";
 import ThemeToggle from "@/app/components/ThemeToggle";
 import InstallPrompt from "@/app/components/InstallPrompt";
 import EvolutionChart from "@/app/components/EvolutionChart";
+import AnnualReport from "@/app/components/AnnualReport";
 import TransferModal from "@/app/components/TransferModal";
 import GoalsPanel from "@/app/components/GoalsPanel";
 import GoalForm from "@/app/components/GoalForm";
@@ -64,6 +65,7 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [notifications, setNotifications] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [report, setReport] = useState(false);
   const [importRules, setImportRules] = useState<ImportRule[]>([]);
   const [filters, setFilters] = useState<ListFilters>(NO_FILTERS);
   const [showFilters, setShowFilters] = useState(false);
@@ -490,6 +492,7 @@ export default function Home() {
           <button type="button" className="nav-item" onClick={() => setManager({ limitFor: null })}><Tags size={18}/> Categorias</button>
           <button type="button" className="nav-item" onClick={() => setRulesManager({ focusId: null })}><Repeat size={18}/> Recorrentes</button>
           <button type="button" className="nav-item" onClick={() => document.getElementById("metas")?.scrollIntoView({ behavior: "smooth", block: "start" })}><PiggyBank size={18}/> Metas</button>
+          <button type="button" className="nav-item" onClick={() => setReport(true)} disabled={!loaded || !!loadError}><CalendarRange size={18}/> Relatório anual</button>
         </nav>
         <div className="sidebar-bottom">
           {supabase && <button type="button" className="nav-item" onClick={signOut}><LogOut size={18}/> Sair</button>}
@@ -503,7 +506,7 @@ export default function Home() {
           <div className="top-actions"><button type="button" className="icon-button" aria-label="Notificações do resumo mensal" title="Resumo do mês no celular" onClick={() => setNotifications(true)}><Bell size={17}/></button><ThemeToggle /><div className="top-avatar" title={userEmail}>{initial}</div>{supabase && <button type="button" className="icon-button mobile-only" aria-label="Sair" onClick={signOut}><LogOut size={17}/></button>}</div>
         </header>
         <div className="content">
-          <div className="welcome-row"><div><div className="eyebrow">{weekdayLine}</div><h1>{greeting}! 👋</h1><p>Aqui está o resumo da sua vida financeira.</p></div><button className="primary-button" onClick={() => setForm("new")} disabled={!loaded || !!loadError}><Plus size={18}/> Nova movimentação</button></div>
+          <div className="welcome-row"><div><div className="eyebrow">{weekdayLine}</div><h1>{greeting}! 👋</h1><p>Aqui está o resumo da sua vida financeira.</p></div><div className="welcome-actions"><button type="button" className="chip report-chip" onClick={() => setReport(true)} disabled={!loaded || !!loadError}><CalendarRange size={15}/> Relatório do ano</button><button className="primary-button" onClick={() => setForm("new")} disabled={!loaded || !!loadError}><Plus size={18}/> Nova movimentação</button></div></div>
 
           {!hasSupabaseConfig && <div className="notice"><Sparkles size={17}/><span><b>Modo demonstração:</b> seus lançamentos ficam salvos neste navegador. Configure o Supabase para usar um banco de dados online.</span></div>}
           {loadError && <p className="form-error" role="alert">{loadError}</p>}
@@ -632,6 +635,7 @@ export default function Home() {
         <button type="button" onClick={() => setManager({ limitFor: null })}><Tags size={20}/><span>Categorias</span></button>
       </nav>
 
+      {report && <AnnualReport transactions={transactions} categories={categories} onClose={() => setReport(false)} />}
       {importing && <ImportModal accounts={accounts} categories={categories} transactions={transactions} defaultAccountId={accountFilter}
         rules={importRules} onSaveRule={saveImportRule} onDeleteRule={deleteImportRule} onRecategorize={recategorize}
         onImport={importTransactions} onClose={() => setImporting(false)} />}

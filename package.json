@@ -11,7 +11,8 @@
     "prebuild": "node scripts/copy-ocr.mjs",
     "predev": "node scripts/copy-ocr.mjs",
     "test:receipt": "node --no-warnings lib/receiptParse.test.ts",
-    "test:statement": "node --no-warnings lib/statement.test.ts"
+    "test:statement": "node --no-warnings lib/statement.test.ts",
+    "test:report": "node --no-warnings lib/report.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",

@@ -11,7 +11,7 @@ const M = { top: 14, right: 18, bottom: 28, left: 58 };
 const HEIGHT = 230;
 
 /** Marcas de eixo "redondas" (0, 500, 1.000...) cobrindo [min, max]. */
-function niceTicks(min: number, max: number, count = 4) {
+export function niceTicks(min: number, max: number, count = 4) {
   if (min === max) { max = min + 1; }
   const raw = (max - min) / count;
   const pow = 10 ** Math.floor(Math.log10(raw));
@@ -24,7 +24,7 @@ function niceTicks(min: number, max: number, count = 4) {
 }
 
 /** Eixo: completo se nada passa de 10 mil; senão todo compacto (5 mil, 10 mil, 1,5 mi). Um estilo por eixo. */
-function tickFormatter(ticks: number[]) {
+export function tickFormatter(ticks: number[]) {
   const compact = ticks.some(t => Math.abs(t) >= 10_000);
   return (v: number) => v === 0 ? "0"
     : compact ? v.toLocaleString("pt-BR", { notation: "compact", maximumFractionDigits: 1 })
@@ -32,7 +32,7 @@ function tickFormatter(ticks: number[]) {
 }
 
 /** Caminho de uma coluna com a ponta arredondada (4px) e a base reta no zero. */
-function columnPath(x: number, w: number, y0: number, y1: number) {
+export function columnPath(x: number, w: number, y0: number, y1: number) {
   const h = Math.abs(y1 - y0);
   const r = Math.min(4, w / 2, h);
   if (y1 < y0) { // para cima

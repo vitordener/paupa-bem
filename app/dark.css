@@ -848,4 +848,81 @@ html[data-theme="dark"] .im-offer p {
 html[data-theme="dark"] .im-offer small {
     color: #94a29c
 }
+html[data-theme="dark"] .rep-head h2 small {
+    color: #94a29c
+}
+html[data-theme="dark"] .rep-tile {
+    border: 1px solid var(--line)
+}
+html[data-theme="dark"] .rep-tile small {
+    color: #94a29c
+}
+html[data-theme="dark"] .rep-tile b {
+    color: var(--ink)
+}
+html[data-theme="dark"] .rep-tile b.amount-out {
+    color: #f58169
+}
+html[data-theme="dark"] .rep-tile em {
+    color: #94a29c
+}
+html[data-theme="dark"] .rep-section {
+    border: 1px solid var(--line)
+}
+html[data-theme="dark"] .rep-muted {
+    color: #94a29c
+}
+html[data-theme="dark"] .rep-legend {
+    color: #b0c0b6
+}
+html[data-theme="dark"] .rep-legend i.in {
+    background: var(--series-green)
+}
+html[data-theme="dark"] .rep-legend i.out {
+    background: var(--series-coral)
+}
+html[data-theme="dark"] .rep-hover-band {
+    fill: #252726
+}
+html[data-theme="dark"] .rep-cat-top {
+    color: #cfe2d6
+}
+html[data-theme="dark"] .rep-track {
+    background: #272a28
+}
+html[data-theme="dark"] .rep-track i {
+    background: var(--series-coral)
+}
+html[data-theme="dark"] .rep-cats small {
+    color: #94a29c
+}
+html[data-theme="dark"] .rep-highlights li {
+    color: var(--green)
+}
+html[data-theme="dark"] .rep-highlights span {
+    color: #94a29c
+}
+html[data-theme="dark"] .rep-highlights b {
+    color: #cfe2d6
+}
+html[data-theme="dark"] .rep-table th,html[data-theme="dark"] .rep-table td {
+    border-bottom: 1px solid #272927
+}
+html[data-theme="dark"] .rep-table thead th {
+    color: #94a29c
+}
+html[data-theme="dark"] .rep-table tfoot th,html[data-theme="dark"] .rep-table tfoot td {
+    border-top: 2px solid var(--line)
+}
+html[data-theme="dark"] .rep-empty-row {
+    color: #545c57
+}
+@media print {
+    html[data-theme="dark"] body.printing-report {
+        background: #1e1e1e !important
+    }
+}
+html[data-theme="dark"] .rep-print-note {
+    color: #94a29c
+}
 html[data-theme="dark"]{--bg:#121413}
