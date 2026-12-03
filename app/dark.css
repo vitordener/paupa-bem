@@ -803,4 +803,35 @@ html[data-theme="dark"] .im-done {
 html[data-theme="dark"] .im-done p {
     color: #b0c0b6
 }
+html[data-theme="dark"] .im-row.editing {
+    background: #222624
+}
+html[data-theme="dark"] .im-tag.rule {
+    background: #212a25;
+    color: #65c598
+}
+html[data-theme="dark"] .im-rule-btn {
+    color: #727d77
+}
+html[data-theme="dark"] .im-rule-btn:hover,html[data-theme="dark"] .im-rule-btn.hint {
+    color: var(--green);
+    border-color: #2b3b32;
+    background: #222624
+}
+html[data-theme="dark"] .im-rule-form {
+    border: 1px solid #2b3b32;
+    background: #202321
+}
+html[data-theme="dark"] .im-rule-hits {
+    color: #a5b6ac
+}
+html[data-theme="dark"] .im-rules {
+    border: 1px solid var(--line)
+}
+html[data-theme="dark"] .im-rules li {
+    border-bottom: 1px solid #272927
+}
+html[data-theme="dark"] .im-rule-text small {
+    color: #94a29c
+}
 html[data-theme="dark"]{--bg:#121413}

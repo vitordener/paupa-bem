@@ -5,6 +5,7 @@ import {
   type Account, type AccountInput, type Category, type CategoryPatch, type Goal, type GoalEntry, type GoalInput, type Kind, type RecurringInput, type RecurringPatch, type RecurringRule,
   type Transaction, type TransactionInput, type Transfer, type TransferInput,
 } from "@/lib/finance";
+import { normalizePattern, type ImportRule } from "@/lib/statement";
 
 export interface Store {
   /** Gera os recorrentes vencidos e carrega tudo. */
@@ -46,12 +47,16 @@ export interface Store {
   deleteAccount(id: string): Promise<void>;
   saveTransfer(input: TransferInput): Promise<Transfer>;
   deleteTransfer(id: string): Promise<void>;
+  /** Cria uma regra de importação (troca a que já existir com o mesmo texto e tipo). */
+  saveImportRule(input: Omit<ImportRule, "id">): Promise<ImportRule>;
+  deleteImportRule(id: string): Promise<void>;
 }
 
 export type LoadedData = {
   categories: Category[]; transactions: Transaction[]; recurring: RecurringRule[]; goals: Goal[]; goalEntries: GoalEntry[];
   accounts: Account[];
   transfers: Transfer[];
+  importRules: ImportRule[];
 };
 
 /** Erro com mensagem pronta para mostrar ao usuário. */
@@ -65,6 +70,7 @@ const RECEIPT_FAILED = "Não foi possível enviar a foto. Verifique a conexão e
 const RECEIPT_MISSING = "Não foi possível abrir a foto do comprovante.";
 const DEMO_RECEIPTS = "poupabem-demo-receipts";
 const DUPLICATE_ACCOUNT = "Já existe uma conta com esse nome.";
+const BAD_RULE = "Escreva pelo menos 2 letras do texto que aparece no extrato.";
 const OVERDRAWN = "Não dá para retirar mais do que está guardado na meta.";
 
 // ---------------------------------------------------------------- Supabase
@@ -87,6 +93,9 @@ type RecurringRow = {
 };
 type GoalRow = { id: string; name: string; target_amount: number | string; deadline_month: string | null };
 type GoalEntryRow = { id: string; goal_id: string; amount: number | string; date: string };
+type ImportRuleRow = { id: string; pattern: string; kind: Kind; category_id: string | null };
+const IMPORT_RULE_COLUMNS = "id, pattern, kind, category_id";
+const fromImportRuleRow = (row: ImportRuleRow): ImportRule => ({ id: row.id, pattern: row.pattern, kind: row.kind, categoryId: row.category_id });
 type CategoryRow = { id: string; name: string; kind: Kind; monthly_limit: number | string | null };
 
 const TX_COLUMNS = "id, description, category_id, date, amount, type, recurring_id, account_id, installment_group, installment_number, installment_total, receipt_path";
@@ -182,10 +191,14 @@ export function supabaseStore(supabase: SupabaseClient): Store {
         .order("date", { ascending: false }).order("created_at", { ascending: false }).returns<TransferRow[]>();
       if (transferError || !transfers) fail(transferError);
 
+      const { data: importRules, error: importRuleError } = await supabase.from("import_rules").select(IMPORT_RULE_COLUMNS)
+        .order("created_at").returns<ImportRuleRow[]>();
+      if (importRuleError || !importRules) fail(importRuleError);
+
       return {
         categories: cats.map(fromCategoryRow), transactions, recurring: rules.map(fromRuleRow),
         goals: goals.map(fromGoalRow), goalEntries: entries.map(fromEntryRow), accounts: accounts.map(fromAccountRow),
-        transfers: transfers.map(fromTransferRow),
+        transfers: transfers.map(fromTransferRow), importRules: importRules.map(fromImportRuleRow),
       };
     },
 
@@ -369,6 +382,21 @@ export function supabaseStore(supabase: SupabaseClient): Store {
       const { error } = await supabase.from("transfers").delete().eq("id", id);
       if (error) fail(error);
     },
+    async saveImportRule(input) {
+      const pattern = normalizePattern(input.pattern);
+      if (pattern.length < 2) throw new StoreError(BAD_RULE);
+      // Troca a regra com o mesmo texto: apaga a antiga e cria a nova.
+      const { error: delError } = await supabase.from("import_rules").delete().eq("kind", input.kind).eq("pattern", pattern);
+      if (delError) fail(delError);
+      const { data, error } = await supabase.from("import_rules").insert({ pattern, kind: input.kind, category_id: input.categoryId })
+        .select(IMPORT_RULE_COLUMNS).single<ImportRuleRow>();
+      if (error || !data) fail(error);
+      return fromImportRuleRow(data);
+    },
+    async deleteImportRule(id) {
+      const { error } = await supabase.from("import_rules").delete().eq("id", id);
+      if (error) fail(error);
+    },
   };
 }
 
@@ -378,6 +406,7 @@ const KEY = "poupabem-demo-v2";
 type LocalData = {
   categories: Category[]; transactions: Transaction[]; recurring: RecurringRule[]; goals: Goal[]; goalEntries: GoalEntry[]; accounts: Account[];
   transfers: Transfer[];
+  importRules: ImportRule[];
 };
 
 function demoData(): LocalData {
@@ -390,6 +419,7 @@ function demoData(): LocalData {
     goalEntries: [],
     accounts: [],
     transfers: [],
+    importRules: [],
     transactions: [
       { id: crypto.randomUUID(), title: "Salário", categoryId: id("Salário", "income"), date: "2026-12-02", amount: 4800, kind: "income", recurringId: null, accountId: null, installment: null, receipt: null },
       { id: crypto.randomUUID(), title: "Supermercado", categoryId: id("Alimentação", "expense"), date: "2026-12-02", amount: 286.4, kind: "expense", recurringId: null, accountId: null, installment: null, receipt: null },
@@ -411,6 +441,7 @@ export function localStore(): Store {
     data.goalEntries ??= [];
     data.accounts = (data.accounts ?? []).map(a => ({ ...a, kind: a.kind ?? "account", closingDay: a.closingDay ?? null, dueDay: a.dueDay ?? null }));
     data.transfers ??= [];
+    data.importRules ??= [];
     data.recurring = data.recurring.map(r => ({ ...r, accountId: r.accountId ?? null }));
     data.transactions = data.transactions.map(t => ({ ...t, recurringId: t.recurringId ?? null, accountId: t.accountId ?? null, installment: t.installment ?? null, receipt: t.receipt ?? null }));
     return data;
@@ -439,7 +470,7 @@ export function localStore(): Store {
       return {
         categories: [...d.categories], transactions: [...d.transactions], recurring: d.recurring.map(r => ({ ...r })),
         goals: d.goals.map(g => ({ ...g })), goalEntries: [...d.goalEntries], accounts: d.accounts.map(a => ({ ...a })),
-        transfers: [...d.transfers],
+        transfers: [...d.transfers], importRules: d.importRules.map(r => ({ ...r })),
       };
     },
     async saveTransaction(input) {
@@ -539,6 +570,7 @@ export function localStore(): Store {
         throw new StoreError(IN_USE);
       }
       d.categories = d.categories.filter(c => c.id !== id);
+      d.importRules = d.importRules.filter(r => r.categoryId !== id);
       write();
     },
     async createRecurring(input) {
@@ -637,6 +669,20 @@ export function localStore(): Store {
     async deleteTransfer(id) {
       const d = read();
       d.transfers = d.transfers.filter(t => t.id !== id);
+      write();
+    },
+    async saveImportRule(input) {
+      const d = read();
+      const pattern = normalizePattern(input.pattern);
+      if (pattern.length < 2) throw new StoreError(BAD_RULE);
+      const rule: ImportRule = { id: crypto.randomUUID(), pattern, kind: input.kind, categoryId: input.categoryId };
+      d.importRules = [...d.importRules.filter(r => !(r.kind === rule.kind && r.pattern === pattern)), rule];
+      write();
+      return { ...rule };
+    },
+    async deleteImportRule(id) {
+      const d = read();
+      d.importRules = d.importRules.filter(r => r.id !== id);
       write();
     },
   };

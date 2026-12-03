@@ -1,5 +1,5 @@
 // Testes da importação de extratos. Rode com:  npm run test:statement
-import { isDuplicate, looksLikeTransfer, parseDay, parseMoney, parseStatement, suggestCategory } from "./statement.ts";
+import { isDuplicate, looksLikeTransfer, matchRule, normalizePattern, suggestPattern, parseDay, parseMoney, parseStatement, suggestCategory } from "./statement.ts";
 
 let failed = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -91,5 +91,25 @@ eq("duplicados", [
   isDuplicate({ date: "2026-12-02", amount: 286.4, kind: "expense" }, existing, "inter"),
   isDuplicate({ date: "2026-12-02", amount: 286.41, kind: "expense" }, existing, "nu"),
 ], [true, false, false]);
+
+eq("texto sugerido para regra", [
+  "Compra no débito - SUPERMERCADO BOM PRECO", "Pix recebido - Maria Conceição", "Uber *Trip", "Transferência recebida pelo Pix - EMPRESA LTDA, CNPJ",
+  "EMPRESA LTDA - Salário", "PIX TRANSF JOAO SILVA 02/12", "Pagamento de boleto - VIVO", "Netflix.com", "Pagamento de fatura",
+].map(suggestPattern), ["supermercado bom preco", "maria conceicao", "uber", "empresa ltda", "empresa ltda", "joao silva", "vivo", "netflix.com", "pagamento de fatura"]);
+
+const rules = [
+  { pattern: "uber", kind: "expense" as const, categoryId: "tra" },
+  { pattern: "uber eats", kind: "expense" as const, categoryId: "ali" },
+  { pattern: "pagamento de fatura", kind: "expense" as const, categoryId: null },
+  { pattern: normalizePattern("  JOÃO   Silva "), kind: "income" as const, categoryId: "sal" },
+];
+eq("regras", [
+  matchRule("UBER *TRIP", "expense", rules)?.categoryId,
+  matchRule("Uber Eats *Pedido", "expense", rules)?.categoryId,
+  matchRule("Pagamento de fatura", "expense", rules)?.categoryId,
+  matchRule("Pix recebido - Joao  Silva", "income", rules)?.categoryId,
+  matchRule("Pix enviado - João Silva", "expense", rules),
+  matchRule("Ifood", "expense", rules),
+], ["tra", "ali", null, "sal", null, null]);
 
 if (failed) process.exit(1);

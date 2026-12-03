@@ -1,33 +1,64 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { ArrowDownLeft, ArrowUpRight, CircleCheck, FileUp, X } from "lucide-react";
+import { ArrowDownLeft, ArrowLeft, ArrowUpRight, CircleCheck, FileUp, Plus, Trash2, WandSparkles, X } from "lucide-react";
 import { money, sortCategories, type Account, type Category, type Transaction, type TransactionInput } from "@/lib/finance";
-import { decodeStatement, isDuplicate, looksLikeTransfer, parseStatement, StatementError, suggestCategory } from "@/lib/statement";
+import {
+  decodeStatement, isDuplicate, looksLikeTransfer, matchRule, normalizePattern, parseStatement, StatementError, suggestCategory, suggestPattern,
+  type ImportRule,
+} from "@/lib/statement";
 import { StoreError } from "@/lib/store";
 import { AccountOptions } from "@/app/components/TransactionModal";
 
+type Kind = "income" | "expense";
 type Row = {
   key: number;
   date: string;
   title: string;
   amount: number;
-  kind: "income" | "expense";
+  kind: Kind;
+  /** Sugestão sem regra (histórico e palavras-chave). */
+  suggested: string;
+  duplicate: boolean;
+  transfer: boolean;
   categoryId: string;
   selected: boolean;
-  note: "duplicate" | "transfer" | null;
+  note: "duplicate" | "transfer" | "skip" | null;
+  /** Categoria veio de uma regra da pessoa. */
+  byRule: boolean;
+  /** A pessoa mexeu na linha (categoria ou marcação): regras novas não desfazem. */
+  touched: boolean;
 };
+type Draft = { pattern: string; kind: Kind; categoryId: string; fromKey: number | null };
 
+const SKIP = "";
 const brDate = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}`;
+
+/** Aplica as regras (e, sem regra, a sugestão automática) a uma linha. */
+function decorate(r: Row, rules: Omit<ImportRule, "id">[], validIds: Set<string>): Row {
+  const rule = matchRule(r.title, r.kind, rules);
+  if (rule && rule.categoryId === null) {
+    return { ...r, categoryId: r.suggested, note: r.duplicate ? "duplicate" : "skip", selected: false, byRule: true, touched: false };
+  }
+  if (rule && rule.categoryId && validIds.has(rule.categoryId)) {
+    const note = r.duplicate ? "duplicate" as const : null;
+    return { ...r, categoryId: rule.categoryId, note, selected: note === null, byRule: true, touched: false };
+  }
+  const note = r.duplicate ? "duplicate" as const : r.transfer ? "transfer" as const : null;
+  return { ...r, categoryId: r.suggested, note, selected: note === null, byRule: false, touched: false };
+}
 
 /** Importar extrato do banco (OFX ou CSV): escolher o arquivo, revisar e importar. */
 export default function ImportModal({
-  accounts, categories, transactions, defaultAccountId, onImport, onClose,
+  accounts, categories, transactions, defaultAccountId, rules, onSaveRule, onDeleteRule, onImport, onClose,
 }: {
   accounts: Account[];
   categories: Category[];
   transactions: Transaction[];
   defaultAccountId: string | null;
+  rules: ImportRule[];
+  onSaveRule: (input: Omit<ImportRule, "id">) => Promise<ImportRule>;
+  onDeleteRule: (id: string) => Promise<void>;
   onImport: (inputs: TransactionInput[]) => Promise<void>;
   onClose: () => void;
 }) {
@@ -38,16 +69,23 @@ export default function ImportModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<number | null>(null);
+  const [showRules, setShowRules] = useState(false);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [ruleError, setRuleError] = useState("");
+  const [ruleBusy, setRuleBusy] = useState(false);
 
   const byKind = useMemo(() => ({
     expense: sortCategories(categories.filter(c => c.kind === "expense")),
     income: sortCategories(categories.filter(c => c.kind === "income")),
   }), [categories]);
+  const validIds = useMemo(() => new Set(categories.map(c => c.id)), [categories]);
+  const catName = (id: string | null) => (id === null ? null : categories.find(c => c.id === id)?.name ?? "?");
 
   async function pick(file: File | undefined) {
     if (!file) return;
     setError("");
     setFileName(file.name);
+    setDraft(null);
     try {
       if (file.size > 5 * 1024 * 1024) throw new StatementError("Arquivo grande demais (máximo 5 MB). Exporte um período menor.");
       const parsed = parseStatement(decodeStatement(await file.arrayBuffer()));
@@ -55,11 +93,16 @@ export default function ImportModal({
       const past = transactions.map(t => ({ title: t.title, categoryId: t.categoryId, kind: t.kind }));
       setRows(parsed.lines.map((l, key) => {
         const signed = parsed.positiveIsExpense ? -l.amount : l.amount;
-        const kind = signed > 0 ? "income" as const : "expense" as const;
+        const kind: Kind = signed > 0 ? "income" : "expense";
         const amount = Math.abs(signed);
-        const note = isDuplicate({ date: l.date, amount, kind }, transactions, target) ? "duplicate" as const
-          : looksLikeTransfer(l.description) ? "transfer" as const : null;
-        return { key, date: l.date, title: l.description, amount, kind, categoryId: suggestCategory(l.description, kind, categories, past), selected: note === null, note };
+        const suggested = suggestCategory(l.description, kind, categories, past);
+        const base: Row = {
+          key, date: l.date, title: l.description, amount, kind, suggested,
+          duplicate: isDuplicate({ date: l.date, amount, kind }, transactions, target),
+          transfer: looksLikeTransfer(l.description),
+          categoryId: suggested, selected: true, note: null, byRule: false, touched: false,
+        };
+        return decorate(base, rules, validIds);
       }));
     } catch (e) {
       setRows(null);
@@ -69,11 +112,53 @@ export default function ImportModal({
     }
   }
 
-  const update = (key: number, patch: Partial<Row>) => setRows(rs => rs && rs.map(r => (r.key === key ? { ...r, ...patch } : r)));
+  const update = (key: number, patch: Partial<Row>) => setRows(rs => rs && rs.map(r => (r.key === key ? { ...r, ...patch, touched: true } : r)));
   const chosen = rows?.filter(r => r.selected) ?? [];
   const totals = { in: chosen.filter(r => r.kind === "income").reduce((s, r) => s + r.amount, 0), out: chosen.filter(r => r.kind === "expense").reduce((s, r) => s + r.amount, 0) };
   const dupes = rows?.filter(r => r.note === "duplicate").length ?? 0;
   const transfers = rows?.filter(r => r.note === "transfer").length ?? 0;
+  const ruled = rows?.filter(r => r.byRule).length ?? 0;
+
+  // Quantas linhas do extrato a regra em edição pegaria.
+  const draftPattern = draft ? normalizePattern(draft.pattern) : "";
+  const draftHits = draft && rows && draftPattern.length >= 2
+    ? rows.filter(r => r.kind === draft.kind && normalizePattern(r.title).includes(draftPattern)).length : 0;
+
+  function newRule(row: Row | null) {
+    setRuleError("");
+    setDraft(row
+      ? { pattern: suggestPattern(row.title), kind: row.kind, categoryId: row.note === "transfer" ? SKIP : row.categoryId, fromKey: row.key }
+      : { pattern: "", kind: "expense", categoryId: byKind.expense[0]?.id ?? SKIP, fromKey: null });
+  }
+
+  async function saveRule() {
+    if (!draft) return;
+    if (draftPattern.length < 2) { setRuleError("Escreva pelo menos 2 letras do texto que aparece no extrato."); return; }
+    setRuleBusy(true);
+    setRuleError("");
+    try {
+      const saved = await onSaveRule({ pattern: draftPattern, kind: draft.kind, categoryId: draft.categoryId || null });
+      const next = [...rules.filter(r => !(r.kind === saved.kind && r.pattern === saved.pattern)), saved];
+      // Vale na hora para as linhas deste extrato que a regra pega (inclusive as que a pessoa mexeu).
+      setRows(rs => rs && rs.map(r => (matchRule(r.title, r.kind, next)?.id === saved.id ? decorate(r, next, validIds) : r)));
+      setDraft(null);
+    } catch (e) {
+      setRuleError(e instanceof StoreError ? e.message : "Não foi possível salvar a regra. Tente novamente.");
+    } finally {
+      setRuleBusy(false);
+    }
+  }
+
+  async function removeRule(rule: ImportRule) {
+    setRuleError("");
+    try {
+      await onDeleteRule(rule.id);
+      const next = rules.filter(r => r.id !== rule.id);
+      setRows(rs => rs && rs.map(r => (!r.touched && r.byRule ? decorate(r, next, validIds) : r)));
+    } catch (e) {
+      setRuleError(e instanceof StoreError ? e.message : "Não foi possível excluir a regra. Tente novamente.");
+    }
+  }
 
   async function submit() {
     if (!chosen.length) return;
@@ -89,17 +174,77 @@ export default function ImportModal({
     }
   }
 
-  const close = () => { if (!busy) onClose(); };
+  const close = () => { if (!busy && !ruleBusy) onClose(); };
+
+  const ruleEditor = draft && (
+    <div className="im-rule-form" role="group" aria-label="Nova regra">
+      <b>{draft.fromKey === null ? "Nova regra" : "Criar regra a partir desta movimentação"}</b>
+      {draft.fromKey === null && (
+        <div className="segmented">
+          {(["expense", "income"] as const).map(k => (
+            <button key={k} type="button" className={`${k}-tab${draft.kind === k ? " selected" : ""}`}
+              onClick={() => setDraft({ ...draft, kind: k, categoryId: byKind[k][0]?.id ?? SKIP })}>{k === "expense" ? "Saída" : "Entrada"}</button>
+          ))}
+        </div>
+      )}
+      <div className="form-two">
+        <label>Quando a descrição tiver
+          <input value={draft.pattern} maxLength={60} autoFocus onChange={e => setDraft({ ...draft, pattern: e.target.value })}
+            onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); saveRule(); } }} placeholder="ex.: uber" />
+        </label>
+        <label>{draft.kind === "expense" ? "Saídas" : "Entradas"} vão para
+          <select value={draft.categoryId} onChange={e => setDraft({ ...draft, categoryId: e.target.value })}>
+            {byKind[draft.kind].map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            <option value={SKIP}>Não importar (vem desmarcado)</option>
+          </select>
+        </label>
+      </div>
+      {rows && draftPattern.length >= 2 && (
+        <p className="im-rule-hits">{draftHits === 0 ? "Nenhuma movimentação deste extrato tem esse texto." : `Vale para ${draftHits} ${draftHits === 1 ? "movimentação" : "movimentações"} deste extrato.`}</p>
+      )}
+      {ruleError && <p className="form-error" role="alert">{ruleError}</p>}
+      <div className="im-rule-actions">
+        <button type="button" className="text-button" onClick={() => { setDraft(null); setRuleError(""); }} disabled={ruleBusy}>Cancelar</button>
+        <button type="button" className="primary-button" onClick={saveRule} disabled={ruleBusy}>{ruleBusy ? "Salvando..." : "Salvar regra"}</button>
+      </div>
+    </div>
+  );
 
   return (
     <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
-      <div className={`modal import-modal${rows && done === null ? " wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby="im-title">
+      <div className={`modal import-modal${rows && done === null && !showRules ? " wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby="im-title">
         <div className="modal-head">
-          <div><span className="eyebrow">IMPORTAR</span><h2 id="im-title">Extrato do banco</h2></div>
+          <div><span className="eyebrow">IMPORTAR</span><h2 id="im-title">{showRules ? "Regras de importação" : "Extrato do banco"}</h2></div>
           <button type="button" className="icon-button" aria-label="Fechar" onClick={close}><X size={18} /></button>
         </div>
 
-        {done !== null ? (
+        {showRules ? (
+          <>
+            <button type="button" className="text-button im-back" onClick={() => { setShowRules(false); setDraft(null); setRuleError(""); }}>
+              <ArrowLeft size={14} /> {rows ? "Voltar ao extrato" : "Voltar"}
+            </button>
+            <p className="am-hint">Defina uma vez e as próximas importações já vêm certas. Ex.: <b>uber</b> → Transporte; <b>pix de maria</b> → Aluguel; <b>pagamento de fatura</b> → não importar.</p>
+            {rules.length === 0 && !draft && <p className="empty">Nenhuma regra ainda.</p>}
+            {rules.length > 0 && (
+              <ul className="im-rules">
+                {[...rules].sort((a, b) => a.pattern.localeCompare(b.pattern)).map(r => (
+                  <li key={r.id}>
+                    <span className={`transaction-symbol ${r.kind}`} aria-hidden="true">{r.kind === "income" ? <ArrowDownLeft size={13} /> : <ArrowUpRight size={13} />}</span>
+                    <span className="im-rule-text">
+                      <b>“{r.pattern}”</b>
+                      <small>{r.categoryId === null ? "não importar" : catName(r.categoryId)}</small>
+                    </span>
+                    <button type="button" className="icon-button" aria-label={`Excluir regra ${r.pattern}`} onClick={() => removeRule(r)}><Trash2 size={15} /></button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {!draft && ruleError && <p className="form-error" role="alert">{ruleError}</p>}
+            {draft ? ruleEditor : (
+              <button type="button" className="receipt-add" onClick={() => newRule(null)}><Plus size={15} /> Nova regra</button>
+            )}
+          </>
+        ) : done !== null ? (
           <div className="im-done">
             <CircleCheck size={28} />
             <p><b>{done} {done === 1 ? "lançamento importado" : "lançamentos importados"}.</b> Eles já aparecem na lista e nos totais.</p>
@@ -126,6 +271,11 @@ export default function ImportModal({
             {!rows && !error && (
               <p className="am-hint">No app ou site do banco, procure <b>Extrato</b> e a opção <b>Exportar</b> (OFX ou CSV). Funciona com Nubank, Inter, Itaú, Bradesco, Banco do Brasil, Caixa e outros. Fatura do cartão Nubank em CSV também.</p>
             )}
+            {!rows && (
+              <button type="button" className="text-button im-rules-link" onClick={() => setShowRules(true)}>
+                <WandSparkles size={14} /> Regras de importação{rules.length > 0 ? ` (${rules.length})` : ""}
+              </button>
+            )}
 
             {error && <p className="form-error" role="alert">{error}</p>}
 
@@ -133,29 +283,42 @@ export default function ImportModal({
               <>
                 <div className="im-summary">
                   <span><b>{fileName}</b> · {rows.length} {rows.length === 1 ? "movimentação" : "movimentações"}</span>
+                  {ruled > 0 && <span className="im-tag rule">{ruled} por regra</span>}
                   {dupes > 0 && <span className="im-tag dup">{dupes} já {dupes === 1 ? "existe" : "existem"}</span>}
                   {transfers > 0 && <span className="im-tag tr">{transfers} {transfers === 1 ? "parece" : "parecem"} transferência</span>}
-                  <button type="button" className="text-button" onClick={() => setRows(rs => rs && rs.map(r => ({ ...r, selected: !rs.every(x => x.selected) })))}>
+                  <button type="button" className="text-button" onClick={() => setShowRules(true)}>Regras{rules.length > 0 ? ` (${rules.length})` : ""}</button>
+                  <button type="button" className="text-button" onClick={() => setRows(rs => rs && rs.map(r => ({ ...r, selected: !rs.every(x => x.selected), touched: true })))}>
                     {rows.every(r => r.selected) ? "Desmarcar todas" : "Marcar todas"}
                   </button>
                 </div>
+                {ruleEditor}
                 <ul className="im-list">
                   {rows.map(r => (
-                    <li key={r.key} className={`im-row${r.selected ? "" : " off"}`}>
+                    <li key={r.key} className={`im-row${r.selected ? "" : " off"}${draft?.fromKey === r.key ? " editing" : ""}`}>
                       <input type="checkbox" checked={r.selected} onChange={e => update(r.key, { selected: e.target.checked })} aria-label={`Importar ${r.title}`} />
                       <span className={`transaction-symbol ${r.kind}`} aria-hidden="true">{r.kind === "income" ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}</span>
                       <span className="im-info">
                         <b title={r.title}>{r.title}</b>
-                        <small>{brDate(r.date)}{r.note === "duplicate" && <span className="im-tag dup">já existe</span>}{r.note === "transfer" && <span className="im-tag tr">transferência?</span>}</small>
+                        <small>
+                          {brDate(r.date)}
+                          {r.note === "duplicate" && <span className="im-tag dup">já existe</span>}
+                          {r.note === "transfer" && <span className="im-tag tr">transferência?</span>}
+                          {r.note === "skip" && <span className="im-tag rule">regra: não importar</span>}
+                          {r.byRule && r.note !== "skip" && <span className="im-tag rule">regra</span>}
+                        </small>
                       </span>
-                      <select className="im-cat" value={r.categoryId} onChange={e => update(r.key, { categoryId: e.target.value })} aria-label={`Categoria de ${r.title}`}>
+                      <select className="im-cat" value={r.categoryId} onChange={e => update(r.key, { categoryId: e.target.value, byRule: false })} aria-label={`Categoria de ${r.title}`}>
                         {byKind[r.kind].map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                       </select>
+                      <button type="button" className={`im-rule-btn${r.touched && !r.byRule ? " hint" : ""}`} onClick={() => newRule(r)}
+                        aria-label={`Criar regra para ${r.title}`} title="Sempre usar esta categoria para descrições assim">
+                        <WandSparkles size={14} />
+                      </button>
                       <strong className={r.kind === "income" ? "amount-in" : "amount-out"}>{r.kind === "income" ? "+" : "−"} {money(r.amount)}</strong>
                     </li>
                   ))}
                 </ul>
-                <p className="am-hint">Pagamentos de fatura e transferências entre suas contas vêm desmarcados: eles não são receita nem despesa. Lançamentos com a mesma data e valor de um que já existe também.</p>
+                <p className="am-hint">Pagamentos de fatura e transferências entre suas contas vêm desmarcados: eles não são receita nem despesa. Lançamentos com a mesma data e valor de um que já existe também. Toque em <WandSparkles size={11} aria-label="criar regra" /> para que descrições assim sempre caiam na mesma categoria.</p>
                 <button type="button" className="primary-button submit-button" disabled={busy || chosen.length === 0} onClick={submit}>
                   {busy ? "Importando..." : chosen.length === 0 ? "Marque o que importar" : `Importar ${chosen.length} ${chosen.length === 1 ? "lançamento" : "lançamentos"}`}
                 </button>

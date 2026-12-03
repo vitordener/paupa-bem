@@ -197,3 +197,35 @@ export function isDuplicate(
   return existing.some(t => t.date === line.date && t.kind === line.kind && Math.abs(t.amount - line.amount) < 0.005
     && (!accountId || !t.accountId || t.accountId === accountId));
 }
+
+// ---------------------------------------------------------------- Regras da pessoa
+
+/** "Quando a descrição tiver `pattern`, usar `categoryId`" (null = não importar). */
+export type ImportRule = { id: string; pattern: string; kind: "income" | "expense"; categoryId: string | null };
+
+/** Forma guardada do texto da regra: minúsculas, sem acento, espaços simples. */
+export const normalizePattern = (s: string) => norm(s).replace(/\s+/g, " ").trim().slice(0, 60);
+
+/** Regra que vale para a descrição (a de texto mais longo, que é a mais específica). */
+export function matchRule<R extends Omit<ImportRule, "id">>(description: string, kind: "income" | "expense", rules: R[]): R | null {
+  const text = normalizePattern(description);
+  let best: R | null = null;
+  for (const r of rules) {
+    if (r.kind === kind && r.pattern.length >= 2 && text.includes(r.pattern) && (!best || r.pattern.length > best.pattern.length)) best = r;
+  }
+  return best;
+}
+
+const PREFIX = /^(compra (no |com )?(debito|credito|cartao)|pagamento de boleto( efetuado)?|pagamento efetuado|pix (enviado|recebido|transf)|pix|transferencia (enviada|recebida)( pelo pix)?|transf|ted|doc|debito automatico|deb aut)\b\s*/;
+
+/** Texto sugerido para a regra: o nome do estabelecimento ou da pessoa, sem prefixos do banco nem números. */
+export function suggestPattern(description: string) {
+  const full = normalizePattern(description);
+  // "Compra no débito - LOJA" -> "LOJA"; "EMPRESA - Salário" -> "EMPRESA".
+  const parts = full.split(/\s+-\s+/).filter(p => p.replace(PREFIX, "").trim());
+  let s = (parts[0] ?? full).replace(PREFIX, "");
+  const star = s.indexOf("*");
+  if (star >= 2) s = s.slice(0, star);
+  s = s.split(",")[0].replace(/(^|\s)[\d./-]+(?=\s|$)/g, " ").replace(/\s+/g, " ").trim();
+  return (s.length >= 2 ? s : full).slice(0, 40).trim();
+}

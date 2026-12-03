@@ -24,6 +24,7 @@ import AccountManager from "@/app/components/AccountManager";
 import { buildCsv, csvFilename, downloadCsv, type CsvRow } from "@/lib/csv";
 import ListFiltersPanel from "@/app/components/ListFiltersPanel";
 import ImportModal from "@/app/components/ImportModal";
+import type { ImportRule } from "@/lib/statement";
 import NotificationsModal from "@/app/components/NotificationsModal";
 import ThemeToggle from "@/app/components/ThemeToggle";
 import InstallPrompt from "@/app/components/InstallPrompt";
@@ -63,6 +64,7 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [notifications, setNotifications] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [importRules, setImportRules] = useState<ImportRule[]>([]);
   const [filters, setFilters] = useState<ListFilters>(NO_FILTERS);
   const [showFilters, setShowFilters] = useState(false);
   const [showAll, setShowAll] = useState(false);
@@ -126,6 +128,7 @@ export default function Home() {
     setGoalEntries([]);
     setAccounts([]);
     setTransfers([]);
+    setImportRules([]);
     setAccountFilter(null);
     setCategoryFilter(null);
     setLoaded(false);
@@ -142,6 +145,7 @@ export default function Home() {
         setGoalEntries(data.goalEntries);
         setAccounts(data.accounts);
         setTransfers(data.transfers);
+        setImportRules(data.importRules);
       })
       .catch(() => { if (!cancelled) setLoadError("Não foi possível carregar seus dados. Recarregue a página para tentar de novo."); })
       .finally(() => { if (!cancelled) setLoaded(true); });
@@ -291,6 +295,17 @@ export default function Home() {
     if (latest && period !== ALL && !latest.startsWith(period)) changePeriod(latest.slice(0, 7));
   }
 
+  async function saveImportRule(input: Omit<ImportRule, "id">) {
+    const saved = await store.saveImportRule(input);
+    setImportRules(prev => [...prev.filter(r => !(r.kind === saved.kind && r.pattern === saved.pattern)), saved]);
+    return saved;
+  }
+
+  async function deleteImportRule(id: string) {
+    await store.deleteImportRule(id);
+    setImportRules(prev => prev.filter(r => r.id !== id));
+  }
+
   async function saveInstallments(input: TransactionInput, count: number) {
     const created = await store.createInstallments(input, count);
     setTransactions(prev => [...created, ...prev].sort(byDateDesc));
@@ -352,6 +367,7 @@ export default function Home() {
   async function deleteCategory(id: string, moveTo: string | null) {
     await store.deleteCategory(id, moveTo);
     setCategories(prev => prev.filter(c => c.id !== id));
+    setImportRules(prev => prev.filter(r => r.categoryId !== id));
     if (moveTo) {
       setTransactions(prev => prev.map(t => (t.categoryId === id ? { ...t, categoryId: moveTo } : t)));
       setRecurring(prev => prev.map(r => (r.categoryId === id ? { ...r, categoryId: moveTo } : r)));
@@ -611,6 +627,7 @@ export default function Home() {
       </nav>
 
       {importing && <ImportModal accounts={accounts} categories={categories} transactions={transactions} defaultAccountId={accountFilter}
+        rules={importRules} onSaveRule={saveImportRule} onDeleteRule={deleteImportRule}
         onImport={importTransactions} onClose={() => setImporting(false)} />}
       {notifications && <NotificationsModal supabase={supabase} onClose={() => setNotifications(false)} />}
       {form && (
