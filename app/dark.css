@@ -1061,4 +1061,19 @@ html[data-theme="dark"] .saved-rename {
 html[data-theme="dark"] .saved-rename input {
     color: var(--ink)
 }
+html[data-theme="dark"] .trash-lead {
+    color: #94a29c
+}
+html[data-theme="dark"] .trash-item {
+    border-bottom: 1px solid #272927
+}
+html[data-theme="dark"] .trash-info span {
+    color: #78827c
+}
+html[data-theme="dark"] .trash-info small {
+    color: #c89144
+}
+html[data-theme="dark"] .trash-purge {
+    color: #f58169
+}
 html[data-theme="dark"]{--bg:#121413}

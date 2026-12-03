@@ -14,14 +14,16 @@ export interface Store {
   /** Cria uma compra parcelada (todas as parcelas de uma vez). */
   createInstallments(input: TransactionInput, count: number): Promise<Transaction[]>;
   /** Exclui todas as parcelas de uma compra. */
-  deleteInstallments(group: string): Promise<void>;
   /** Grava uma compra dividida em categorias, trocando de uma vez os lançamentos em `replaceIds`. Uma parte só desfaz a divisão. */
   saveSplit(input: SplitInput): Promise<Transaction[]>;
   /** Exclui todas as partes de uma compra dividida. */
-  deleteSplit(group: string): Promise<void>;
-  deleteTransaction(id: string): Promise<void>;
+  /** Exclui (vai para a lixeira, 30 dias) e devolve o lote, para desfazer ou recuperar junto. */
+  trashTransactions(ids: string[]): Promise<TrashBatch>;
+  /** Tira o lote da lixeira e devolve os lançamentos. */
+  restoreTrash(batch: string): Promise<Transaction[]>;
+  /** Apaga de vez um lote da lixeira (ou tudo, com null). */
+  purgeTrash(batch: string | null): Promise<void>;
   /** Desfaz uma exclusão: grava de volta os mesmos lançamentos (mesmo id, parcelas, divisão e comprovante). */
-  restoreTransactions(items: Transaction[]): Promise<Transaction[]>;
   /** Muda a categoria de vários lançamentos de uma vez. */
   recategorize(ids: string[], categoryId: string): Promise<void>;
   /** Importa vários lançamentos de uma vez (todos ou nenhum). */
@@ -73,12 +75,20 @@ export const MAX_SAVED_SEARCHES = 12;
 /** Texto da busca como é guardado: sem espaços nas pontas nem repetidos, até 80 letras. */
 export const cleanSearch = (q: string) => q.trim().replace(/\s+/g, " ").slice(0, 80).trim();
 
+/** Lançamentos excluídos juntos (um, todas as parcelas ou a compra dividida inteira). */
+export type TrashBatch = { batch: string; deletedAt: string; items: Transaction[] };
+export const TRASH_DAYS = 30;
+const DAY_MS = 86_400_000;
+/** Ainda está dentro dos 30 dias? */
+export const inTrashWindow = (b: TrashBatch, now = Date.now()) => now - new Date(b.deletedAt).getTime() < TRASH_DAYS * DAY_MS;
+
 export type LoadedData = {
   categories: Category[]; transactions: Transaction[]; recurring: RecurringRule[]; goals: Goal[]; goalEntries: GoalEntry[];
   accounts: Account[];
   transfers: Transfer[];
   importRules: ImportRule[];
   savedSearches: SavedSearch[];
+  trash: TrashBatch[];
 };
 
 /** Erro com mensagem pronta para mostrar ao usuário. */
@@ -87,7 +97,9 @@ export class StoreError extends Error {}
 const DUPLICATE = "Já existe uma categoria com esse nome.";
 const IN_USE = "Esta categoria tem lançamentos. Escolha para qual categoria movê-los.";
 const OFFLINE = "Não foi possível concluir agora. Verifique sua conexão e tente novamente.";
-const RESTORE_FAILED = "Não deu para desfazer: a categoria ou a conta foi excluída nesse meio-tempo.";
+const RESTORE_FAILED = "Não deu para recuperar: a categoria desse lançamento foi excluída. Crie a categoria de novo e tente outra vez.";
+const TRASH_STALE = "Esse lançamento mudou ou já foi excluído. Recarregue a página.";
+const TRASH_GONE = "Isso não está mais na lixeira.";
 const TOO_MANY_SEARCHES = "Você já tem 12 buscas salvas. Apague uma para salvar outra.";
 const RECEIPTS = "receipts";
 const RECEIPT_FAILED = "Não foi possível enviar a foto. Verifique a conexão e tente de novo.";
@@ -225,11 +237,22 @@ export function supabaseStore(supabase: SupabaseClient): Store {
         .order("created_at").returns<SavedSearch[]>();
       if (searchError || !searches) fail(searchError);
 
+      const { data: trashRows, error: trashError } = await supabase.from("deleted_transactions").select("batch, deleted_at, data")
+        .order("deleted_at", { ascending: false }).returns<{ batch: string; deleted_at: string; data: TransactionRow }[]>();
+      if (trashError || !trashRows) fail(trashError);
+      const trash = new Map<string, TrashBatch>();
+      for (const r of trashRows) {
+        const b = trash.get(r.batch) ?? { batch: r.batch, deletedAt: r.deleted_at, items: [] };
+        b.items.push(fromRow(r.data));
+        trash.set(r.batch, b);
+      }
+
       return {
         categories: cats.map(fromCategoryRow), transactions, recurring: rules.map(fromRuleRow),
         goals: goals.map(fromGoalRow), goalEntries: entries.map(fromEntryRow), accounts: accounts.map(fromAccountRow),
         transfers: transfers.map(fromTransferRow), importRules: importRules.map(fromImportRuleRow),
         savedSearches: searches,
+        trash: [...trash.values()].filter(b => inTrashWindow(b)),
       };
     },
 
@@ -246,23 +269,26 @@ export function supabaseStore(supabase: SupabaseClient): Store {
       return fromRow(data);
     },
 
-    async deleteTransaction(id) {
-      const { error } = await supabase.from("transactions").delete().eq("id", id);
-      if (error) fail(error);
+
+    async trashTransactions(ids) {
+      const { data, error } = await supabase.rpc("trash_transactions", { p_ids: ids });
+      if (error?.code === "P0002") throw new StoreError(TRASH_STALE);
+      if (error || typeof data !== "string") fail(error);
+      return { batch: data, deletedAt: new Date().toISOString(), items: [] };
     },
 
-    async restoreTransactions(items) {
-      const rows = items.map(t => ({
-        id: t.id, description: t.title, category_id: t.categoryId, date: t.date, amount: t.amount, type: t.kind,
-        recurring_id: t.recurringId, account_id: t.accountId, receipt_path: t.receipt, split_group: t.split ?? null,
-        installment_group: t.installment?.group ?? null, installment_number: t.installment?.number ?? null,
-        installment_total: t.installment?.total ?? null,
-      }));
-      // Um insert só: volta tudo ou nada.
-      const { data, error } = await supabase.from("transactions").insert(rows).select(TX_COLUMNS).returns<TransactionRow[]>();
-      if (error?.code === "23503" || error?.code === "P0001") throw new StoreError(RESTORE_FAILED);
-      if (error || !data) fail(error);
-      return data.map(fromRow);
+    async restoreTrash(batch) {
+      const { data, error } = await supabase.rpc("restore_transactions", { p_batch: batch });
+      if (error?.code === "P0002") throw new StoreError(TRASH_GONE);
+      if (error?.code === "23503") throw new StoreError(RESTORE_FAILED);
+      if (error || !Array.isArray(data)) fail(error);
+      return (data as TransactionRow[]).map(fromRow);
+    },
+
+    async purgeTrash(batch) {
+      const query = supabase.from("deleted_transactions").delete();
+      const { error } = batch ? await query.eq("batch", batch) : await query.not("batch", "is", null);
+      if (error) fail(error);
     },
 
     async recategorize(ids, categoryId) {
@@ -313,10 +339,6 @@ export function supabaseStore(supabase: SupabaseClient): Store {
       return data.map(fromRow);
     },
 
-    async deleteInstallments(group) {
-      const { error } = await supabase.from("transactions").delete().eq("installment_group", group);
-      if (error) fail(error);
-    },
 
     async saveSplit(input) {
       const { data, error } = await supabase.rpc("save_split_transaction", {
@@ -329,10 +351,6 @@ export function supabaseStore(supabase: SupabaseClient): Store {
       return (data as TransactionRow[]).map(fromRow);
     },
 
-    async deleteSplit(group) {
-      const { error } = await supabase.from("transactions").delete().eq("split_group", group);
-      if (error) fail(error);
-    },
 
     async createCategory(name, kind) {
       const { data, error } = await supabase.from("categories").insert({ name: normalizeName(name), kind })
@@ -502,6 +520,7 @@ type LocalData = {
   transfers: Transfer[];
   importRules: ImportRule[];
   savedSearches: SavedSearch[];
+  trash: TrashBatch[];
 };
 
 function demoData(): LocalData {
@@ -516,6 +535,7 @@ function demoData(): LocalData {
     transfers: [],
     importRules: [],
     savedSearches: [],
+    trash: [],
     transactions: [
       { id: crypto.randomUUID(), title: "Salário", categoryId: id("Salário", "income"), date: "2026-12-02", amount: 4800, kind: "income", recurringId: null, accountId: null, installment: null, receipt: null },
       { id: crypto.randomUUID(), title: "Supermercado", categoryId: id("Alimentação", "expense"), date: "2026-12-02", amount: 286.4, kind: "expense", recurringId: null, accountId: null, installment: null, receipt: null },
@@ -539,6 +559,8 @@ export function localStore(): Store {
     data.transfers ??= [];
     data.importRules ??= [];
     data.savedSearches = (data.savedSearches ?? []).map(x => ({ ...x, name: x.name ?? null }));
+    // Some da lixeira o que passou de 30 dias.
+    data.trash = (data.trash ?? []).filter(b => inTrashWindow(b));
     data.recurring = data.recurring.map(r => ({ ...r, accountId: r.accountId ?? null }));
     data.transactions = data.transactions.map(t => ({ ...t, recurringId: t.recurringId ?? null, accountId: t.accountId ?? null, installment: t.installment ?? null, receipt: t.receipt ?? null }));
     return data;
@@ -569,6 +591,7 @@ export function localStore(): Store {
         goals: d.goals.map(g => ({ ...g })), goalEntries: [...d.goalEntries], accounts: d.accounts.map(a => ({ ...a })),
         transfers: [...d.transfers], importRules: d.importRules.map(r => ({ ...r })),
         savedSearches: d.savedSearches.map(x => ({ ...x })),
+        trash: d.trash.map(b => ({ ...b, items: b.items.map(t => ({ ...t })) })),
       };
     },
     async saveTransaction(input) {
@@ -582,19 +605,31 @@ export function localStore(): Store {
       write();
       return saved;
     },
-    async deleteTransaction(id) {
+    async trashTransactions(ids) {
       const d = read();
-      d.transactions = d.transactions.filter(t => t.id !== id);
+      const items = d.transactions.filter(t => ids.includes(t.id));
+      if (!items.length || items.length !== new Set(ids).size) throw new StoreError(TRASH_STALE);
+      const entry: TrashBatch = { batch: crypto.randomUUID(), deletedAt: new Date().toISOString(), items };
+      d.transactions = d.transactions.filter(t => !ids.includes(t.id));
+      d.trash.unshift(entry);
       write();
+      return { ...entry, items: [] };
     },
-    async restoreTransactions(items) {
+    async restoreTrash(batch) {
       const d = read();
-      if (items.some(t => !d.categories.some(c => c.id === t.categoryId))) throw new StoreError(RESTORE_FAILED);
-      const ids = new Set(items.map(t => t.id));
-      const back = items.map(t => ({ ...t, accountId: t.accountId && d.accounts.some(a => a.id === t.accountId) ? t.accountId : null }));
-      d.transactions = [...back, ...d.transactions.filter(t => !ids.has(t.id))];
+      const entry = d.trash.find(b => b.batch === batch);
+      if (!entry) throw new StoreError(TRASH_GONE);
+      if (entry.items.some(t => !d.categories.some(c => c.id === t.categoryId))) throw new StoreError(RESTORE_FAILED);
+      const back = entry.items.map(t => ({ ...t, accountId: t.accountId && d.accounts.some(a => a.id === t.accountId) ? t.accountId : null }));
+      d.transactions = [...back, ...d.transactions];
+      d.trash = d.trash.filter(b => b.batch !== batch);
       write();
       return back.map(t => ({ ...t }));
+    },
+    async purgeTrash(batch) {
+      const d = read();
+      d.trash = batch ? d.trash.filter(b => b.batch !== batch) : [];
+      write();
     },
     async recategorize(ids, categoryId) {
       const d = read();
@@ -653,11 +688,6 @@ export function localStore(): Store {
       write();
       return created;
     },
-    async deleteInstallments(group) {
-      const d = read();
-      d.transactions = d.transactions.filter(t => t.installment?.group !== group);
-      write();
-    },
     async saveSplit({ parts, replaceIds, ...common }) {
       const d = read();
       const replaced = d.transactions.filter(t => replaceIds.includes(t.id) && !t.installment);
@@ -673,11 +703,6 @@ export function localStore(): Store {
       d.transactions = [...created, ...d.transactions.filter(t => !replaceIds.includes(t.id))];
       write();
       return created;
-    },
-    async deleteSplit(group) {
-      const d = read();
-      d.transactions = d.transactions.filter(t => t.split !== group);
-      write();
     },
     async createCategory(name, kind) {
       if (findDuplicate(name, kind)) throw new StoreError(DUPLICATE);

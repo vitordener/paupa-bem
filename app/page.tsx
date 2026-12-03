@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarRange, ChevronLeft, ChevronRight, Download, FileText, SlidersHorizontal, Home as HomeIcon, Paperclip, Bell, FileUp,
-  Landmark, LayoutDashboard, LogOut, Pencil, PiggyBank, Plus, Repeat, Search, Sparkles, Split, Star, Tags, TrendingUp, Wallet, X,
+  Landmark, LayoutDashboard, LogOut, Pencil, Trash2, PiggyBank, Plus, Repeat, Search, Sparkles, Split, Star, Tags, TrendingUp, Wallet, X,
 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import { authLinkError, hasSupabaseConfig, openedFromRecoveryLink, supabase } from "@/lib/supabase";
@@ -12,7 +12,7 @@ import {
   type Account, type AccountInput, type Category, type CategoryPatch, type Goal, type GoalEntry, type GoalInput, type Kind, type ListFilters, type Period, type RecurringInput, type RecurringPatch, type RecurringRule,
   type SplitInput, type Transaction, type TransactionInput, type Transfer, type TransferInput,
 } from "@/lib/finance";
-import { cleanSearch, localStore, MAX_SAVED_SEARCHES, MAX_SEARCH_NAME, StoreError, supabaseStore, type SavedSearch, type Store } from "@/lib/store";
+import { cleanSearch, localStore, MAX_SAVED_SEARCHES, MAX_SEARCH_NAME, StoreError, supabaseStore, type SavedSearch, type Store, type TrashBatch } from "@/lib/store";
 import AuthScreen, { NewPasswordScreen } from "@/app/components/AuthScreen";
 import BudgetPanel from "@/app/components/BudgetPanel";
 import CategoryBreakdown from "@/app/components/CategoryBreakdown";
@@ -36,6 +36,7 @@ import GoalForm from "@/app/components/GoalForm";
 import GoalDetail from "@/app/components/GoalDetail";
 import TransactionModal from "@/app/components/TransactionModal";
 import UndoToast from "@/app/components/UndoToast";
+import TrashModal from "@/app/components/TrashModal";
 import { matchSearch, parseSearch } from "@/lib/search";
 
 type ListItem = { type: "tx"; t: Transaction } | { type: "tr"; tr: Transfer };
@@ -74,10 +75,10 @@ export default function Home() {
   // Atalho sendo renomeado (o campo aparece no lugar do botão).
   const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null);
   const renameBusy = useRef(false);
-  // Última exclusão, que ainda dá para desfazer.
-  const [undo, setUndo] = useState<{ key: number; message: string; items: Transaction[] } | null>(null);
-  const undoRef = useRef(undo);
-  const txRef = useRef<Transaction[]>([]);
+  // Última exclusão, que ainda dá para desfazer pelo aviso (e fica 30 dias na lixeira).
+  const [undo, setUndo] = useState<{ key: number; message: string; batch: string } | null>(null);
+  const [trash, setTrash] = useState<TrashBatch[]>([]);
+  const [trashOpen, setTrashOpen] = useState(false);
   const [searchError, setSearchError] = useState("");
   const [filters, setFilters] = useState<ListFilters>(NO_FILTERS);
   const [showFilters, setShowFilters] = useState(false);
@@ -161,6 +162,7 @@ export default function Home() {
         setTransfers(data.transfers);
         setImportRules(data.importRules);
         setSavedSearches(data.savedSearches);
+        setTrash(data.trash);
       })
       .catch(() => { if (!cancelled) setLoadError("Não foi possível carregar seus dados. Recarregue a página para tentar de novo."); })
       .finally(() => { if (!cancelled) setLoaded(true); });
@@ -290,41 +292,43 @@ export default function Home() {
     remove: (path: string) => store.removeReceipt(path),
   }), []);
 
-  /** Apaga a foto se nenhum lançamento restante a usa (parcelas compartilham a mesma foto). */
-  function releaseReceipts(paths: (string | null)[], remaining: Transaction[]) {
+  /** Apaga a foto se nenhum lançamento restante (nem da lixeira) a usa (parcelas compartilham a mesma foto). */
+  function releaseReceipts(paths: (string | null)[], remaining: Transaction[], trashLeft: TrashBatch[] = trash) {
     for (const path of new Set(paths)) {
-      if (path && !remaining.some(t => t.receipt === path)) store.removeReceipt(path).catch(() => {});
+      if (path && !remaining.some(t => t.receipt === path) && !trashLeft.some(b => b.items.some(t => t.receipt === path))) {
+        store.removeReceipt(path).catch(() => {});
+      }
     }
   }
 
-  useEffect(() => { txRef.current = transactions; }, [transactions]);
-
-  /** O aviso de desfazer acabou: agora sim apaga as fotos que ficaram sem lançamento. */
-  function finishUndo(entry: { items: Transaction[] } | null) {
-    if (entry) releaseReceipts(entry.items.map(t => t.receipt), txRef.current);
+  /** Exclui (vai para a lixeira) e mostra o aviso de desfazer. */
+  async function trashItems(removed: Transaction[], message: string) {
+    const entry = await store.trashTransactions(removed.map(t => t.id));
+    const ids = new Set(removed.map(t => t.id));
+    setTransactions(prev => prev.filter(t => !ids.has(t.id)));
+    setTrash(prev => [{ ...entry, items: removed }, ...prev]);
+    setUndo({ key: Date.now(), message, batch: entry.batch });
+    setForm(null);
   }
 
-  function offerUndo(message: string, items: Transaction[]) {
-    finishUndo(undoRef.current);
-    const next = { key: Date.now(), message, items };
-    undoRef.current = next;
-    setUndo(next);
-  }
-
-  function dismissUndo() {
-    finishUndo(undoRef.current);
-    undoRef.current = null;
-    setUndo(null);
-  }
-
-  async function restoreDeleted() {
-    const entry = undoRef.current;
-    if (!entry) return;
-    const back = await store.restoreTransactions(entry.items);
+  /** Tira um lote da lixeira (pelo aviso ou pela lixeira). */
+  async function restoreBatch(batch: string) {
+    const back = await store.restoreTrash(batch);
     const ids = new Set(back.map(t => t.id));
-    undoRef.current = null;
-    setUndo(null);
+    setTrash(prev => prev.filter(b => b.batch !== batch));
+    setUndo(prev => (prev?.batch === batch ? null : prev));
     setTransactions(prev => [...back, ...prev.filter(t => !ids.has(t.id))].sort(byDateDesc));
+    return back;
+  }
+
+  /** Apaga de vez (um lote ou a lixeira inteira) e as fotos que ficaram sem uso. */
+  async function purgeTrash(batch: string | null) {
+    await store.purgeTrash(batch);
+    const gone = trash.filter(b => batch === null || b.batch === batch);
+    const left = batch === null ? [] : trash.filter(b => b.batch !== batch);
+    setTrash(left);
+    setUndo(prev => (prev && (batch === null || prev.batch === batch) ? null : prev));
+    releaseReceipts(gone.flatMap(b => b.items.map(t => t.receipt)), transactions, left);
   }
 
   const shortTitle = (title: string) => (title.length > 40 ? `${title.slice(0, 39)}…` : title);
@@ -430,19 +434,13 @@ export default function Home() {
   }
 
   async function deleteSplit(group: string) {
-    await store.deleteSplit(group);
     const removed = transactions.filter(t => t.split === group);
-    setTransactions(prev => prev.filter(t => t.split !== group));
-    offerUndo(`Compra “${shortTitle(removed[0]?.title ?? "")}” excluída.`, removed);
-    setForm(null);
+    await trashItems(removed, `Compra “${shortTitle(removed[0]?.title ?? "")}” foi para a lixeira.`);
   }
 
   async function deleteInstallments(group: string) {
-    await store.deleteInstallments(group);
     const removed = transactions.filter(t => t.installment?.group === group);
-    setTransactions(prev => prev.filter(t => t.installment?.group !== group));
-    offerUndo(`${removed.length} parcelas de “${shortTitle(removed[0]?.title ?? "")}” excluídas.`, removed);
-    setForm(null);
+    await trashItems(removed, `${removed.length} parcelas de “${shortTitle(removed[0]?.title ?? "")}” foram para a lixeira.`);
   }
 
   /** Recarrega tudo (e gera os recorrentes que venceram). */
@@ -472,10 +470,7 @@ export default function Home() {
   }
 
   async function deleteTransaction(t: Transaction) {
-    await store.deleteTransaction(t.id);
-    setTransactions(prev => prev.filter(x => x.id !== t.id));
-    offerUndo(`“${shortTitle(t.title)}” excluído.`, [t]);
-    setForm(null);
+    await trashItems([t], `“${shortTitle(t.title)}” foi para a lixeira.`);
   }
 
   async function createCategory(name: string, kind: Kind) {
@@ -676,6 +671,12 @@ export default function Home() {
                   title="Importar extrato do banco (OFX ou CSV)"><FileUp size={12}/> Importar</button>
                 <button type="button" className="chip" onClick={exportCsv} disabled={!loaded || visible.length === 0}
                   title="Baixar a lista em planilha (abre no Excel)" aria-label={`Exportar ${visible.length} ${visible.length === 1 ? "movimentação" : "movimentações"} em CSV`}><Download size={12}/> CSV</button>
+                {trash.length > 0 && (
+                  <button type="button" className="chip" onClick={() => setTrashOpen(true)} title="Lançamentos excluídos nos últimos 30 dias"
+                    aria-label={`Lixeira (${trash.length} ${trash.length === 1 ? "item" : "itens"})`}>
+                    <Trash2 size={12}/> Lixeira<span className="chip-count" aria-hidden="true">{trash.length}</span>
+                  </button>
+                )}
               </div>
               {(savedSearches.length > 0 || currentSearch) && (
                 <div className="saved-searches" role="group" aria-label="Buscas salvas">
@@ -793,7 +794,9 @@ export default function Home() {
       {importing && <ImportModal accounts={accounts} categories={categories} transactions={transactions} defaultAccountId={accountFilter}
         rules={importRules} onSaveRule={saveImportRule} onDeleteRule={deleteImportRule} onRecategorize={recategorize}
         onImport={importTransactions} onClose={() => setImporting(false)} />}
-      {undo && <UndoToast key={undo.key} message={undo.message} seconds={7} onUndo={restoreDeleted} onDismiss={dismissUndo} />}
+      {undo && <UndoToast key={undo.key} message={undo.message} seconds={7}
+        onUndo={async () => { await restoreBatch(undo.batch); }} onDismiss={() => setUndo(null)} />}
+      {trashOpen && <TrashModal trash={trash} nameOf={nameOf} onRestore={restoreBatch} onPurge={purgeTrash} onClose={() => setTrashOpen(false)} />}
       {notifications && <NotificationsModal supabase={supabase} onClose={() => setNotifications(false)} />}
       {form && (
         <TransactionModal

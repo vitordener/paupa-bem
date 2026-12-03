@@ -6,6 +6,7 @@
 //  - {"mode":"due"} com o cabeçalho x-cron-secret: todo dia, o que vence daqui a 1, 2 ou 3 dias, conforme a preferência
 //    de cada pessoa (fatura do cartão e despesas mensais). Quem desligou um tipo de aviso não recebe (filtrado no banco).
 //  - {"mode":"weekly"} com o cabeçalho x-cron-secret: todo domingo, a semana (segunda a domingo) comparada com a anterior.
+//  - {"mode":"purge"} com o cabeçalho x-cron-secret: todo dia, apaga da lixeira o que passou de 30 dias e as fotos sem uso.
 //  - "hour" (9 ou 20) nos modos agendados: só para quem escolheu receber nesse horário (sem "hour" = 9).
 import { createClient } from "npm:@supabase/supabase-js@2.49.1";
 import webpush from "npm:web-push@3.6.7";
@@ -144,6 +145,19 @@ Deno.serve(async req => {
 
   const body = await req.json().catch(() => ({}));
   const hour = body.hour === 20 ? 20 : 9;
+  if (body.mode === "purge") {
+    if (req.headers.get("x-cron-secret") !== cfg.cron_secret) return json({ error: "unauthorized" }, 401);
+    const { data: gone, error: purgeError } = await admin.rpc("purge_deleted_transactions");
+    if (purgeError) return json({ error: "purge" }, 500);
+    const paths = ((gone ?? []) as { receipt_path: string }[]).map(g => g.receipt_path);
+    let removed = 0;
+    for (let i = 0; i < paths.length; i += 100) {
+      const { data } = await admin.storage.from("receipts").remove(paths.slice(i, i + 100));
+      removed += data?.length ?? 0;
+    }
+    return json({ receipts: paths.length, removed });
+  }
+
   webpush.setVapidDetails("https://paupa-bem.onrender.com", cfg.vapid_public, cfg.vapid_private);
   const stats = { sent: 0, removed: 0, failed: 0 };
   const send = async (sub: Sub, message: { title: string; body: string; url: string }, tag?: string) => {
