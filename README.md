@@ -32,8 +32,7 @@ A estrutura do banco está em `supabase/migrations/`. Não coloque a chave `serv
 No Render, as mesmas duas variáveis ficam em Environment. Como começam com `NEXT_PUBLIC_`, elas entram no código no momento do build, então qualquer mudança nelas exige um novo deploy.
 
 ## Próximas etapas
-- Recuperação de senha.
-- Editar e excluir lançamentos.
+- Filtro por período (mês).
 - Contas/carteiras e saldo inicial.
 - Categorias editáveis.
 - Cartões e faturas.
