@@ -1076,4 +1076,52 @@ html[data-theme="dark"] .trash-info small {
 html[data-theme="dark"] .trash-purge {
     color: #f58169
 }
+html[data-theme="dark"] .wk-total span {
+    color: var(--muted)
+}
+html[data-theme="dark"] .wk-compare {
+    color: #b0c0b6
+}
+html[data-theme="dark"] .wk-compare.up::before {
+    color: #f58169
+}
+html[data-theme="dark"] .wk-compare.down::before {
+    color: var(--green)
+}
+html[data-theme="dark"] .wk-top {
+    color: #94a29c
+}
+html[data-theme="dark"] .wk-top b {
+    color: #c1d0c6
+}
+html[data-theme="dark"] .wk-chart {
+    border-bottom: 1px solid var(--line)
+}
+html[data-theme="dark"] .wk-day:hover,html[data-theme="dark"] .wk-day.selected {
+    background: #232523
+}
+html[data-theme="dark"] .wk-day:focus-visible {
+    outline: 2px solid var(--green)
+}
+html[data-theme="dark"] .wk-prev {
+    background: #5e6862
+}
+html[data-theme="dark"] .wk-cur {
+    background: var(--series-coral)
+}
+html[data-theme="dark"] .wk-label {
+    color: #94a29c
+}
+html[data-theme="dark"] .wk-day.today .wk-label {
+    color: var(--ink)
+}
+html[data-theme="dark"] .wk-foot {
+    color: #94a29c
+}
+html[data-theme="dark"] .wk-readout {
+    color: #b0c0b6
+}
+html[data-theme="dark"] .wk-readout b {
+    color: var(--ink)
+}
 html[data-theme="dark"]{--bg:#121413}

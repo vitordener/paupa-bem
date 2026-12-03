@@ -32,6 +32,7 @@ import EvolutionChart from "@/app/components/EvolutionChart";
 import AnnualReport from "@/app/components/AnnualReport";
 import TransferModal from "@/app/components/TransferModal";
 import GoalsPanel from "@/app/components/GoalsPanel";
+import WeekPanel from "@/app/components/WeekPanel";
 import GoalForm from "@/app/components/GoalForm";
 import GoalDetail from "@/app/components/GoalDetail";
 import TransactionModal from "@/app/components/TransactionModal";
@@ -753,6 +754,7 @@ export default function Home() {
             <div className="side-stack">
             {loaded && !loadError && <AccountsPanel accounts={accounts} balances={balances} statements={statements} unassigned={accounts.length ? unassigned : 0} selected={accountFilter} onSelect={changeAccountFilter} onManage={() => setAccountManager(true)} onTransfer={() => { setPayPrefill(null); setTransferForm("new"); }}
               onPay={(card, amount) => { setPayPrefill({ toId: card.id, amount, note: `Fatura ${card.name}` }); setTransferForm("new"); }} />}
+            {loaded && !loadError && now && <WeekPanel items={transactions} today={todayLocal()} nameOf={nameOf} />}
             {loaded && !loadError && <GoalsPanel goals={goals} savedBy={savedBy} month={currentMonth()} onOpen={g => setOpenGoalId(g.id)} onCreate={() => setGoalForm("new")} />}
             {now && <UpcomingPanel rules={recurring} names={categoryNames} today={todayLocal()} onManage={() => setRulesManager({ focusId: null })} />}
             <BudgetPanel
