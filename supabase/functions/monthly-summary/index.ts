@@ -1,6 +1,8 @@
 // Envia o resumo do mês por notificação (Web Push).
 //  - {"mode":"cron"} com o cabeçalho x-cron-secret: todo dia 1º, resumo do mês que acabou, para todos.
 //  - {"mode":"test"} com o login do usuário: resumo do mês atual (até agora), só para os aparelhos dele.
+//  - {"mode":"budget","alerts":[...]} com o cabeçalho x-cron-secret: aviso de orçamento (80% ou 100% do limite),
+//    pedido pelo próprio banco quando um lançamento faz a categoria passar do nível.
 import { createClient } from "npm:@supabase/supabase-js@2.49.1";
 import webpush from "npm:web-push@3.6.7";
 
@@ -45,6 +47,31 @@ function message(s: Summary, monthIdx: number, month: string, partial: boolean) 
   return { title, body: parts.join(" "), url: `/?mes=${month}` };
 }
 
+type BudgetAlert = { user_id: string; category: string; spent: number; limit: number; level: number; month: string };
+
+function budgetMessage(a: BudgetAlert) {
+  const spent = Number(a.spent), limit = Number(a.limit);
+  const name = MONTHS[Number(a.month.slice(5, 7)) - 1];
+  const url = `/?mes=${a.month}`;
+  if (a.level >= 100) {
+    const over = spent - limit;
+    return {
+      title: `Limite de ${a.category} atingido`,
+      body: over > 0.005
+        ? `Você gastou ${money(spent)} de ${money(limit)} em ${name}: ${money(over)} acima do limite.`
+        : `Você gastou todo o limite de ${money(limit)} em ${name}.`,
+      url,
+    };
+  }
+  return {
+    title: `${a.category}: ${Math.floor((spent / limit) * 100)}% do limite`,
+    body: `Você já gastou ${money(spent)} de ${money(limit)} em ${name}. Restam ${money(Math.max(limit - spent, 0))}.`,
+    url,
+  };
+}
+
+type Sub = { id: string; user_id: string; endpoint: string; p256dh: string; auth: string };
+
 Deno.serve(async req => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "method" }, 405);
@@ -54,6 +81,35 @@ Deno.serve(async req => {
   if (cfgError || !cfg?.vapid_private) return json({ error: "config" }, 500);
 
   const body = await req.json().catch(() => ({}));
+  webpush.setVapidDetails("https://paupa-bem.onrender.com", cfg.vapid_public, cfg.vapid_private);
+  const stats = { sent: 0, removed: 0, failed: 0 };
+  const send = async (sub: Sub, message: { title: string; body: string; url: string }, tag?: string) => {
+    try {
+      await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+        JSON.stringify(tag ? { ...message, tag } : message), { TTL: 60 * 60 * 24 });
+      stats.sent++;
+    } catch (e) {
+      const code = (e as { statusCode?: number }).statusCode;
+      // Aparelho desinstalou ou bloqueou: remove a inscrição.
+      if (code === 404 || code === 410) { await admin.from("push_subscriptions").delete().eq("id", sub.id); stats.removed++; }
+      else stats.failed++;
+    }
+  };
+
+  if (body.mode === "budget") {
+    if (req.headers.get("x-cron-secret") !== cfg.cron_secret) return json({ error: "unauthorized" }, 401);
+    const alerts = (Array.isArray(body.alerts) ? body.alerts : []).slice(0, 200) as BudgetAlert[];
+    const users = [...new Set(alerts.map(a => a.user_id))];
+    if (!users.length) return json(stats);
+    const { data: subs, error: subsError } = await admin.from("push_subscriptions").select("id, user_id, endpoint, p256dh, auth").in("user_id", users);
+    if (subsError) return json({ error: "subscriptions" }, 500);
+    for (const a of alerts) {
+      const msg = budgetMessage(a);
+      for (const sub of (subs as Sub[]).filter(x => x.user_id === a.user_id)) await send(sub, msg, `orcamento-${a.month}-${a.category}`);
+    }
+    return json(stats);
+  }
+
   let onlyUser: string | null = null;
   let partial = false;
   if (body.mode === "cron") {
@@ -81,22 +137,10 @@ Deno.serve(async req => {
   const { data: subs, error: subsError } = await subsQuery;
   if (subsError) return json({ error: "subscriptions" }, 500);
 
-  webpush.setVapidDetails("https://paupa-bem.onrender.com", cfg.vapid_public, cfg.vapid_private);
   const byUser = new Map((summaries as Summary[]).map(s => [s.user_id, s]));
-  let sent = 0, removed = 0, failed = 0;
-  for (const sub of subs ?? []) {
+  for (const sub of (subs ?? []) as Sub[]) {
     const s = byUser.get(sub.user_id);
-    if (!s) continue;
-    const payload = JSON.stringify(message(s, target.m - 1, month, partial));
-    try {
-      await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload, { TTL: 60 * 60 * 24 });
-      sent++;
-    } catch (e) {
-      const code = (e as { statusCode?: number }).statusCode;
-      // Aparelho desinstalou ou bloqueou: remove a inscrição.
-      if (code === 404 || code === 410) { await admin.from("push_subscriptions").delete().eq("id", sub.id); removed++; }
-      else failed++;
-    }
+    if (s) await send(sub, message(s, target.m - 1, month, partial));
   }
-  return json({ month, sent, removed, failed });
+  return json({ month, ...stats });
 });

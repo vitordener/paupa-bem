@@ -70,6 +70,7 @@ No Render, as mesmas duas variáveis ficam em Environment. Como começam com `NE
 - `lib/statement.ts`: lê extratos OFX e CSV (Nubank, Itaú, Inter, BB e outros), sugere categoria e acha duplicados. Testes: `npm run test:statement`
 - `lib/push.ts`: notificações (Web Push): ativar, desativar e enviar teste
 - `supabase/functions/monthly-summary`: função que monta e envia o resumo (agendada todo dia 1º às 9h de Brasília). As chaves VAPID ficam no Vault do Supabase
+- Aviso de orçamento: o gatilho `budget_alerts_check` (tabela `transactions`) vê quando uma categoria com limite chega a 80% ou 100% no mês atual e chama a mesma função (`mode: "budget"`); a tabela `budget_alerts` guarda o que já foi avisado, para não repetir
 - `lib/store.ts`: acesso aos dados (Supabase ou navegador, com a mesma interface)
 - `lib/supabase.ts`: cliente Supabase
 - `supabase/migrations/`: estrutura do banco e políticas RLS

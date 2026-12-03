@@ -7,7 +7,7 @@ import { disablePush, enablePush, pushState, PushError, sendTestPush, type PushS
 
 const messageOf = (e: unknown) => (e instanceof PushError ? e.message : "Não foi possível concluir agora. Tente novamente.");
 
-/** Ativar o resumo mensal por notificação neste aparelho. */
+/** Ativar as notificações (resumo do mês e avisos de orçamento) neste aparelho. */
 export default function NotificationsModal({ supabase, onClose }: { supabase: SupabaseClient | null; onClose: () => void }) {
   const [state, setState] = useState<PushState | null>(null);
   const [busy, setBusy] = useState<"" | "on" | "off" | "test">("");
@@ -37,14 +37,18 @@ export default function NotificationsModal({ supabase, onClose }: { supabase: Su
     <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="nt-title">
         <div className="modal-head">
-          <div><span className="eyebrow">NOTIFICAÇÕES</span><h2 id="nt-title">Resumo do mês</h2></div>
+          <div><span className="eyebrow">NOTIFICAÇÕES</span><h2 id="nt-title">Resumo e avisos</h2></div>
           <button type="button" className="icon-button" aria-label="Fechar" onClick={close}><X size={18} /></button>
         </div>
 
-        <p className="nt-lead">Todo <b>dia 1º, por volta das 9h</b>, o PoupaBem avisa como foi o mês que acabou: quanto entrou, quanto saiu, se gastou mais ou menos que no mês anterior e onde mais gastou.</p>
-        <div className="nt-example" aria-label="Exemplo de notificação">
+        <p className="nt-lead">Todo <b>dia 1º, por volta das 9h</b>, o PoupaBem avisa como foi o mês que acabou. E, nas categorias com limite, avisa quando os gastos chegam a <b>80%</b> e a <b>100%</b> do limite do mês.</p>
+        <div className="nt-example" aria-label="Exemplo de notificação do resumo">
           <span className="brand-mark nt-icon" aria-hidden="true">P</span>
           <span><b>Resumo de novembro</b><small>Você gastou R$ 2.340,00 (12% a menos que outubro) e recebeu R$ 4.800,00. Sobrou R$ 2.460,00.</small></span>
+        </div>
+        <div className="nt-example" aria-label="Exemplo de aviso de orçamento">
+          <span className="brand-mark nt-icon" aria-hidden="true">P</span>
+          <span><b>Alimentação: 85% do limite</b><small>Você já gastou R$ 850,00 de R$ 1.000,00 em dezembro. Restam R$ 150,00.</small></span>
         </div>
 
         {!supabase ? (
@@ -71,8 +75,8 @@ export default function NotificationsModal({ supabase, onClose }: { supabase: Su
           </>
         ) : (
           <button type="button" className="primary-button submit-button" disabled={!!busy}
-            onClick={() => run("on", () => enablePush(supabase), "Pronto! Você vai receber o resumo todo dia 1º.")}>
-            <BellRing size={16} /> {busy === "on" ? "Ativando..." : "Ativar resumo mensal"}
+            onClick={() => run("on", () => enablePush(supabase), "Pronto! Você vai receber o resumo todo dia 1º e os avisos de orçamento.")}>
+            <BellRing size={16} /> {busy === "on" ? "Ativando..." : "Ativar notificações"}
           </button>
         )}
 

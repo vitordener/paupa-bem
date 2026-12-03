@@ -167,6 +167,7 @@ export default function CategoryManager({
                           onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); setLimitId(null); } }} />
                       </span>
                     </label>
+                    <p className="cm-limit-hint">Com as notificações ativadas (sino no topo), você recebe um aviso ao chegar a 80% e a 100% do limite.</p>
                     <div className="cm-confirm-actions">
                       {c.monthlyLimit !== null && <button type="button" className="text-button cm-remove-limit" onClick={() => saveLimit(c.id, true)} disabled={busy}>Remover limite</button>}
                       <button type="button" className="text-button" onClick={() => setLimitId(null)} disabled={busy}>Cancelar</button>

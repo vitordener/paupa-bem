@@ -2,8 +2,8 @@
 // - Arquivos estáticos do Next (com hash no nome): guarda no cache e reaproveita.
 // - Páginas: sempre busca na rede; sem internet, mostra a página offline.
 // - Dados (Supabase, outro domínio): não passam por aqui.
-// - Notificações: mostra o resumo do mês e, ao tocar, abre o app no mês certo.
-const VERSION = "v2";
+// - Notificações: resumo do mês e avisos de orçamento; ao tocar, abre o app no mês certo.
+const VERSION = "v3";
 const STATIC = `poupabem-static-${VERSION}`;
 const OFFLINE_URL = "/offline.html";
 
@@ -49,7 +49,7 @@ self.addEventListener("push", event => {
     body: data.body || "",
     icon: "/icon-192.png",
     badge: "/icon-192.png",
-    tag: "poupabem-resumo",
+    tag: typeof data.tag === "string" ? data.tag : "poupabem-resumo",
     data: { url: data.url || "/" },
   }));
 });

@@ -744,6 +744,9 @@ html[data-theme="dark"] .nt-example {
     border: 1px solid var(--line);
     background: #202121
 }
+html[data-theme="dark"] .cm-limit-hint {
+    color: #94a29c
+}
 html[data-theme="dark"] .nt-example small {
     color: #94a29c
 }
