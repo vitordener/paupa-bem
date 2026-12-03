@@ -3,7 +3,8 @@
 //  - {"mode":"test"} com o login do usuário: resumo do mês atual (até agora), só para os aparelhos dele.
 //  - {"mode":"budget","alerts":[...]} com o cabeçalho x-cron-secret: aviso de orçamento (80% ou 100% do limite),
 //    pedido pelo próprio banco quando um lançamento faz a categoria passar do nível.
-//  - {"mode":"due"} com o cabeçalho x-cron-secret: todo dia, o que vence daqui a 2 dias (fatura do cartão e despesas mensais).
+//  - {"mode":"due"} com o cabeçalho x-cron-secret: todo dia, o que vence daqui a 1, 2 ou 3 dias, conforme a preferência
+//    de cada pessoa (fatura do cartão e despesas mensais). Quem desligou um tipo de aviso não recebe (filtrado no banco).
 import { createClient } from "npm:@supabase/supabase-js@2.49.1";
 import webpush from "npm:web-push@3.6.7";
 
@@ -75,17 +76,19 @@ function budgetMessage(a: BudgetAlert) {
 const brazilDate = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 const WEEKDAYS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 
-type Due = { user_id: string; kind: "card" | "recurring"; name: string; amount: number; due_date: string };
+type Due = { user_id: string; kind: "card" | "recurring"; name: string; amount: number; due_date: string; days: number };
 
 function dueMessage(items: Due[]) {
   const d = items[0].due_date;
   const when = `dia ${d.slice(8, 10)}/${d.slice(5, 7)} (${WEEKDAYS[new Date(`${d}T12:00:00Z`).getUTCDay()]})`;
   const label = (i: Due) => (i.kind === "card" ? `Fatura do ${i.name}` : i.name);
   const url = `/?mes=${d.slice(0, 7)}`;
+  const days = Number(items[0].days) || 2;
+  const inDays = days === 1 ? "amanhã" : `em ${days} dias`;
   if (items.length === 1) {
     const i = items[0];
     return {
-      title: `${label(i)} vence em 2 dias`,
+      title: `${label(i)} vence ${inDays}`,
       body: i.kind === "card" ? `Faltam ${money(Number(i.amount))} para pagar. Vencimento ${when}.` : `${money(Number(i.amount))}, ${when}.`,
       url,
     };
@@ -95,7 +98,7 @@ function dueMessage(items: Due[]) {
   const rest = sorted.length - shown.length;
   const list = rest > 0 ? `${shown.join(", ")} e mais ${rest}` : `${shown.slice(0, -1).join(", ")} e ${shown.at(-1)}`;
   const total = items.reduce((s, i) => s + Number(i.amount), 0);
-  return { title: `${items.length} contas vencem em 2 dias`, body: `${when[0].toUpperCase()}${when.slice(1)}: ${list}. Total ${money(total)}.`, url };
+  return { title: `${items.length} contas vencem ${inDays}`, body: `${when[0].toUpperCase()}${when.slice(1)}: ${list}. Total ${money(total)}.`, url };
 }
 
 type Sub = { id: string; user_id: string; endpoint: string; p256dh: string; auth: string };

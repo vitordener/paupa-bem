@@ -925,4 +925,47 @@ html[data-theme="dark"] .rep-empty-row {
 html[data-theme="dark"] .rep-print-note {
     color: #94a29c
 }
+html[data-theme="dark"] .nt-prefs {
+    border: 1px solid var(--line)
+}
+html[data-theme="dark"] .nt-pref+.nt-pref {
+    border-top: 1px solid var(--line)
+}
+html[data-theme="dark"] .nt-pref b {
+    color: #cfe2d6
+}
+html[data-theme="dark"] .nt-pref small {
+    color: #94a29c
+}
+html[data-theme="dark"] .nt-switch {
+    background: #373c39
+}
+html[data-theme="dark"] .nt-switch span {
+    background: #1e1e1e
+}
+html[data-theme="dark"] .nt-switch.on {
+    background: var(--green)
+}
+html[data-theme="dark"] .nt-switch:focus-visible,html[data-theme="dark"] .nt-days button:focus-visible {
+    outline: 2px solid var(--green)
+}
+html[data-theme="dark"] .nt-days>span {
+    color: #94a29c
+}
+html[data-theme="dark"] .nt-days button {
+    border: 1px solid #2c312d;
+    background: #1e1e1e;
+    color: #a4b3aa
+}
+html[data-theme="dark"] .nt-days button.selected {
+    background: #222925;
+    border-color: #2c4537;
+    color: var(--green)
+}
+html[data-theme="dark"] .nt-saved {
+    color: var(--green)
+}
+html[data-theme="dark"] .nt-examples summary {
+    color: var(--green)
+}
 html[data-theme="dark"]{--bg:#121413}

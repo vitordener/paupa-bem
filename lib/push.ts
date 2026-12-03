@@ -63,3 +63,27 @@ export async function sendTestPush(supabase: SupabaseClient) {
   const { data, error } = await supabase.functions.invoke("monthly-summary", { body: { mode: "test" } });
   if (error || !data || data.sent === 0) throw new PushError("Não foi possível enviar o teste agora. Tente de novo em instantes.");
 }
+
+/** Quais avisos a pessoa quer receber (vale para todos os aparelhos da conta). */
+export type NotificationPrefs = { monthlySummary: boolean; budget: boolean; due: boolean; dueDays: 1 | 2 | 3 };
+
+export const DEFAULT_PREFS: NotificationPrefs = { monthlySummary: true, budget: true, due: true, dueDays: 2 };
+
+export async function getNotificationPrefs(supabase: SupabaseClient): Promise<NotificationPrefs> {
+  const { data, error } = await supabase.from("notification_prefs").select("monthly_summary, budget, due, due_days").maybeSingle();
+  if (error) throw new PushError("Não foi possível carregar suas preferências.");
+  if (!data) return DEFAULT_PREFS;
+  const days = Number(data.due_days);
+  return { monthlySummary: data.monthly_summary, budget: data.budget, due: data.due, dueDays: days === 1 || days === 3 ? days : 2 };
+}
+
+export async function saveNotificationPrefs(supabase: SupabaseClient, prefs: NotificationPrefs) {
+  const { data: auth } = await supabase.auth.getSession();
+  const userId = auth.session?.user.id;
+  if (!userId) throw new PushError("Entre de novo na sua conta para salvar.");
+  const { error } = await supabase.from("notification_prefs").upsert({
+    user_id: userId, monthly_summary: prefs.monthlySummary, budget: prefs.budget, due: prefs.due,
+    due_days: prefs.dueDays, updated_at: new Date().toISOString(),
+  });
+  if (error) throw new PushError("Não foi possível salvar a preferência. Verifique a conexão e tente de novo.");
+}

@@ -503,7 +503,7 @@ export default function Home() {
       <section className="main-area">
         <header className="topbar">
           <div className="breadcrumb"><b>Visão geral</b></div>
-          <div className="top-actions"><button type="button" className="icon-button" aria-label="Notificações do resumo mensal" title="Resumo do mês no celular" onClick={() => setNotifications(true)}><Bell size={17}/></button><ThemeToggle /><div className="top-avatar" title={userEmail}>{initial}</div>{supabase && <button type="button" className="icon-button mobile-only" aria-label="Sair" onClick={signOut}><LogOut size={17}/></button>}</div>
+          <div className="top-actions"><button type="button" className="icon-button" aria-label="Notificações e avisos" title="Notificações e avisos" onClick={() => setNotifications(true)}><Bell size={17}/></button><ThemeToggle /><div className="top-avatar" title={userEmail}>{initial}</div>{supabase && <button type="button" className="icon-button mobile-only" aria-label="Sair" onClick={signOut}><LogOut size={17}/></button>}</div>
         </header>
         <div className="content">
           <div className="welcome-row"><div><div className="eyebrow">{weekdayLine}</div><h1>{greeting}! 👋</h1><p>Aqui está o resumo da sua vida financeira.</p></div><div className="welcome-actions"><button type="button" className="chip report-chip" onClick={() => setReport(true)} disabled={!loaded || !!loadError}><CalendarRange size={15}/> Relatório do ano</button><button className="primary-button" onClick={() => setForm("new")} disabled={!loaded || !!loadError}><Plus size={18}/> Nova movimentação</button></div></div>

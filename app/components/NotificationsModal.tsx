@@ -1,20 +1,61 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BellOff, BellRing, CircleCheck, Share, X } from "lucide-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { disablePush, enablePush, pushState, PushError, sendTestPush, type PushState } from "@/lib/push";
+import {
+  DEFAULT_PREFS, disablePush, enablePush, getNotificationPrefs, pushState, PushError, saveNotificationPrefs, sendTestPush,
+  type NotificationPrefs, type PushState,
+} from "@/lib/push";
 
 const messageOf = (e: unknown) => (e instanceof PushError ? e.message : "Não foi possível concluir agora. Tente novamente.");
+const daysText = (d: number) => (d === 1 ? "1 dia antes" : `${d} dias antes`);
 
-/** Ativar as notificações (resumo do mês e avisos de orçamento) neste aparelho. */
+function Switch({ on, disabled, label, onChange }: { on: boolean; disabled?: boolean; label: string; onChange: (v: boolean) => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled}
+      className={`nt-switch${on ? " on" : ""}`} onClick={() => onChange(!on)}>
+      <span />
+    </button>
+  );
+}
+
+/** Escolher quais avisos receber (por conta) e ativar as notificações neste aparelho. */
 export default function NotificationsModal({ supabase, onClose }: { supabase: SupabaseClient | null; onClose: () => void }) {
   const [state, setState] = useState<PushState | null>(null);
   const [busy, setBusy] = useState<"" | "on" | "off" | "test">("");
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
 
+  const [prefs, setPrefs] = useState<NotificationPrefs | null>(supabase ? null : DEFAULT_PREFS);
+  const [saved, setSaved] = useState("");
+  const saving = useRef(0);
+  // Uma gravação por vez, na ordem dos toques: a última escolha é a que fica no banco.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+
   useEffect(() => { pushState().then(setState).catch(() => setState("unsupported")); }, []);
+  useEffect(() => {
+    if (!supabase) return;
+    getNotificationPrefs(supabase).then(setPrefs).catch(e => { setPrefs(DEFAULT_PREFS); setError(messageOf(e)); });
+  }, [supabase]);
+
+  async function changePrefs(patch: Partial<NotificationPrefs>) {
+    if (!supabase || !prefs) return;
+    const before = prefs;
+    const next = { ...prefs, ...patch };
+    setPrefs(next);
+    setError("");
+    setSaved("");
+    const id = ++saving.current;
+    try {
+      const job = queue.current.catch(() => {}).then(() => saveNotificationPrefs(supabase, next));
+      queue.current = job;
+      await job;
+      if (id === saving.current) setSaved("Preferência salva.");
+    } catch (e) {
+      if (id === saving.current) { setPrefs(before); setError(messageOf(e)); }
+    }
+  }
 
   async function run(kind: "on" | "off" | "test", action: () => Promise<void>, done: string) {
     setBusy(kind);
@@ -35,32 +76,59 @@ export default function NotificationsModal({ supabase, onClose }: { supabase: Su
 
   return (
     <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="nt-title">
+      <div className="modal nt-modal" role="dialog" aria-modal="true" aria-labelledby="nt-title">
         <div className="modal-head">
           <div><span className="eyebrow">NOTIFICAÇÕES</span><h2 id="nt-title">Resumo e avisos</h2></div>
           <button type="button" className="icon-button" aria-label="Fechar" onClick={close}><X size={18} /></button>
         </div>
 
-        <ul className="nt-lead nt-list">
-          <li><b>Resumo do mês:</b> todo dia 1º, por volta das 9h, como foi o mês que acabou.</li>
-          <li><b>Orçamento:</b> quando uma categoria com limite chega a 80% e a 100% do mês.</li>
-          <li><b>Contas a vencer:</b> 2 dias antes da fatura do cartão e das despesas que repetem todo mês.</li>
-        </ul>
-        <div className="nt-example" aria-label="Exemplo de notificação do resumo">
-          <span className="brand-mark nt-icon" aria-hidden="true">P</span>
-          <span><b>Resumo de novembro</b><small>Você gastou R$ 2.340,00 (12% a menos que outubro) e recebeu R$ 4.800,00. Sobrou R$ 2.460,00.</small></span>
+        <p className="nt-lead">Escolha o que quer receber. A escolha vale para todos os seus aparelhos.</p>
+        <div className="nt-prefs" aria-busy={!prefs}>
+          <div className="nt-pref">
+            <span><b>Resumo do mês</b><small>Todo dia 1º, por volta das 9h, como foi o mês que acabou.</small></span>
+            <Switch label="Resumo do mês" on={!!prefs?.monthlySummary} disabled={!supabase || !prefs} onChange={v => changePrefs({ monthlySummary: v })} />
+          </div>
+          <div className="nt-pref">
+            <span><b>Orçamento</b><small>Quando uma categoria com limite chega a 80% e a 100% no mês.</small></span>
+            <Switch label="Orçamento" on={!!prefs?.budget} disabled={!supabase || !prefs} onChange={v => changePrefs({ budget: v })} />
+          </div>
+          <div className="nt-pref">
+            <span><b>Contas a vencer</b><small>{daysText(prefs?.dueDays ?? 2)} da fatura do cartão e das despesas que repetem todo mês.</small></span>
+            <Switch label="Contas a vencer" on={!!prefs?.due} disabled={!supabase || !prefs} onChange={v => changePrefs({ due: v })} />
+            {prefs?.due && (
+              <div className="nt-days" role="radiogroup" aria-label="Avisar quantos dias antes">
+                <span>Avisar</span>
+                {([1, 2, 3] as const).map(d => (
+                  <button key={d} type="button" role="radio" aria-label={daysText(d)} aria-checked={prefs.dueDays === d} disabled={!supabase}
+                    className={prefs.dueDays === d ? "selected" : ""} onClick={() => { if (prefs.dueDays !== d) changePrefs({ dueDays: d }); }}>
+                    {d === 1 ? "1 dia" : `${d} dias`}
+                  </button>
+                ))}
+                <span>antes</span>
+              </div>
+            )}
+          </div>
         </div>
-        <div className="nt-example" aria-label="Exemplo de aviso de orçamento">
-          <span className="brand-mark nt-icon" aria-hidden="true">P</span>
-          <span><b>Alimentação: 85% do limite</b><small>Você já gastou R$ 850,00 de R$ 1.000,00 em dezembro. Restam R$ 150,00.</small></span>
-        </div>
-        <div className="nt-example" aria-label="Exemplo de aviso de conta a vencer">
-          <span className="brand-mark nt-icon" aria-hidden="true">P</span>
-          <span><b>2 contas vencem em 2 dias</b><small>Dia 10/12 (quinta): Aluguel R$ 1.500,00 e Fatura do Nubank R$ 820,00. Total R$ 2.320,00.</small></span>
-        </div>
+        <p className="nt-saved" role="status">{saved}</p>
+
+        <details className="nt-examples">
+          <summary>Ver como os avisos aparecem</summary>
+          <div className="nt-example" aria-label="Exemplo de notificação do resumo">
+            <span className="brand-mark nt-icon" aria-hidden="true">P</span>
+            <span><b>Resumo de novembro</b><small>Você gastou R$ 2.340,00 (12% a menos que outubro) e recebeu R$ 4.800,00. Sobrou R$ 2.460,00.</small></span>
+          </div>
+          <div className="nt-example" aria-label="Exemplo de aviso de orçamento">
+            <span className="brand-mark nt-icon" aria-hidden="true">P</span>
+            <span><b>Alimentação: 85% do limite</b><small>Você já gastou R$ 850,00 de R$ 1.000,00 em dezembro. Restam R$ 150,00.</small></span>
+          </div>
+          <div className="nt-example" aria-label="Exemplo de aviso de conta a vencer">
+            <span className="brand-mark nt-icon" aria-hidden="true">P</span>
+            <span><b>2 contas vencem {(prefs?.dueDays ?? 2) === 1 ? "amanhã" : `em ${prefs?.dueDays ?? 2} dias`}</b><small>Dia 10/12 (quinta): Aluguel R$ 1.500,00 e Fatura do Nubank R$ 820,00. Total R$ 2.320,00.</small></span>
+          </div>
+        </details>
 
         {!supabase ? (
-          <p className="form-info">As notificações funcionam com uma conta online. No modo demonstração, os dados ficam só neste navegador.</p>
+          <p className="form-info">As notificações funcionam com uma conta online. No modo demonstração, os dados ficam só neste navegador e não dá para escolher os avisos.</p>
         ) : state === null ? (
           <p className="nt-status">Verificando este aparelho...</p>
         ) : state === "ios-install" ? (
@@ -83,14 +151,14 @@ export default function NotificationsModal({ supabase, onClose }: { supabase: Su
           </>
         ) : (
           <button type="button" className="primary-button submit-button" disabled={!!busy}
-            onClick={() => run("on", () => enablePush(supabase), "Pronto! Você vai receber o resumo do mês, os avisos de orçamento e as contas a vencer.")}>
+            onClick={() => run("on", () => enablePush(supabase), "Pronto! Os avisos que você escolheu vão chegar neste aparelho.")}>
             <BellRing size={16} /> {busy === "on" ? "Ativando..." : "Ativar notificações"}
           </button>
         )}
 
         {error && <p className="form-error nt-msg" role="alert">{error}</p>}
         {info && <p className="form-info nt-msg" role="status">{info}</p>}
-        {supabase && state !== null && <p className="form-note">Vale para este aparelho. Ative em cada celular ou computador onde quiser receber.</p>}
+        {supabase && state !== null && <p className="form-note">Ativar vale só para este aparelho. Ative em cada celular ou computador onde quiser receber.</p>}
       </div>
     </div>
   );

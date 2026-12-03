@@ -58,7 +58,7 @@ No Render, as mesmas duas variáveis ficam em Environment. Como começam com `NE
 - `app/components/ReceiptField.tsx`: anexar, ver, trocar e remover a foto do comprovante
 - `app/components/AnnualReport.tsx` e `lib/report.ts`: relatório do ano (totais, mês a mês, categorias, destaques e tabela), com "Salvar PDF" pela impressão do navegador. Testes: `npm run test:report`
 - `app/components/ImportModal.tsx`: importa o extrato do banco (OFX ou CSV), marca duplicados e transferências, sugere categorias e gerencia as regras de importação ("uber" → Transporte), com opção de aplicar a regra aos lançamentos antigos
-- `app/components/NotificationsModal.tsx`: ativar o resumo do mês por notificação no aparelho
+- `app/components/NotificationsModal.tsx`: escolher quais avisos receber (resumo, orçamento, contas a vencer e a antecedência) e ativar as notificações no aparelho
 - `app/components/InstallPrompt.tsx`: convite para instalar o app no celular (Android e iPhone)
 - `app/components/PwaSetup.tsx`: registra o service worker (só em produção)
 - `app/components/ThemeToggle.tsx`: alterna o tema (automático, claro, escuro)
@@ -69,10 +69,11 @@ No Render, as mesmas duas variáveis ficam em Environment. Como começam com `NE
 - `lib/receipt.ts`: reduz a foto do comprovante (máx. 1600px, JPEG) antes de enviar
 - `lib/ocr.ts` e `lib/receiptParse.ts`: lê a foto do comprovante no aparelho (Tesseract, grátis) e acha valor, data e estabelecimento. Testes: `npm run test:receipt`. Os arquivos do OCR são copiados para `public/ocr` no build (`scripts/copy-ocr.mjs`)
 - `lib/statement.ts`: lê extratos OFX e CSV (Nubank, Itaú, Inter, BB e outros), sugere categoria e acha duplicados. Testes: `npm run test:statement`
-- `lib/push.ts`: notificações (Web Push): ativar, desativar e enviar teste
+- `lib/push.ts`: notificações (Web Push): ativar, desativar, enviar teste e ler/salvar as preferências (`notification_prefs`)
 - `supabase/functions/monthly-summary`: função que monta e envia o resumo (agendada todo dia 1º às 9h de Brasília). As chaves VAPID ficam no Vault do Supabase
 - Aviso de orçamento: o gatilho `budget_alerts_check` (tabela `transactions`) vê quando uma categoria com limite chega a 80% ou 100% no mês atual e chama a mesma função (`mode: "budget"`); a tabela `budget_alerts` guarda o que já foi avisado, para não repetir
-- Contas a vencer: todo dia às 9h07 (Brasília) o pg_cron chama a função (`mode: "due"`), que usa `due_push_reminders` para achar a fatura do cartão (mesma conta do app) e as despesas mensais que vencem em 2 dias
+- Contas a vencer: todo dia às 9h07 (Brasília) o pg_cron chama a função (`mode: "due"`), que usa `due_push_reminders` para achar a fatura do cartão (mesma conta do app) e as despesas mensais que vencem daqui a 1, 2 ou 3 dias (a antecedência que cada pessoa escolheu; 2 por padrão)
+- Preferências: a tabela `notification_prefs` guarda, por conta, quais avisos a pessoa quer; sem linha, tudo fica ligado. Os três envios respeitam a escolha (o teste manual sempre manda).
 - `lib/store.ts`: acesso aos dados (Supabase ou navegador, com a mesma interface)
 - `lib/supabase.ts`: cliente Supabase
 - `supabase/migrations/`: estrutura do banco e políticas RLS
