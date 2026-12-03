@@ -5,6 +5,7 @@
 //    pedido pelo próprio banco quando um lançamento faz a categoria passar do nível.
 //  - {"mode":"due"} com o cabeçalho x-cron-secret: todo dia, o que vence daqui a 1, 2 ou 3 dias, conforme a preferência
 //    de cada pessoa (fatura do cartão e despesas mensais). Quem desligou um tipo de aviso não recebe (filtrado no banco).
+//  - {"mode":"weekly"} com o cabeçalho x-cron-secret: todo domingo, a semana (segunda a domingo) comparada com a anterior.
 //  - "hour" (9 ou 20) nos modos agendados: só para quem escolheu receber nesse horário (sem "hour" = 9).
 import { createClient } from "npm:@supabase/supabase-js@2.49.1";
 import webpush from "npm:web-push@3.6.7";
@@ -102,6 +103,35 @@ function dueMessage(items: Due[]) {
   return { title: `${items.length} contas vencem ${inDays}`, body: `${when[0].toUpperCase()}${when.slice(1)}: ${list}. Total ${money(total)}.`, url };
 }
 
+type Week = { user_id: string; expense: number; income: number; prev_expense: number | null; top_category: string | null; top_amount: number | null; tx_count: number };
+
+/** Domingo que fecha a semana: hoje, se for domingo; senão, o último domingo. */
+function lastSunday(today: string) {
+  const d = new Date(`${today}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - d.getUTCDay());
+  return d.toISOString().slice(0, 10);
+}
+const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+
+function weeklyMessage(w: Week, end: string) {
+  const start = new Date(`${end}T12:00:00Z`);
+  start.setUTCDate(start.getUTCDate() - 6);
+  const title = `Sua semana (${ddmm(start.toISOString().slice(0, 10))} a ${ddmm(end)})`;
+  const url = `/?mes=${end.slice(0, 7)}`;
+  const expense = Number(w.expense), income = Number(w.income);
+  if (w.tx_count === 0) return { title, body: "Nenhuma movimentação lançada nesta semana. Que tal lançar seus gastos para não perder o controle?", url };
+  if (expense === 0) return { title, body: `Nenhum gasto nesta semana${income > 0 ? ` e você recebeu ${money(income)}` : ""}. Boa!`, url };
+  let spent = `Você gastou ${money(expense)}`;
+  const prev = w.prev_expense === null ? 0 : Number(w.prev_expense);
+  if (prev > 0) {
+    const diff = Math.round(((expense - prev) / prev) * 100);
+    spent += diff === 0 ? " (o mesmo que a semana anterior)" : ` (${Math.abs(diff)}% ${diff > 0 ? "a mais" : "a menos"} que a semana anterior)`;
+  }
+  const parts = [`${spent}.`];
+  if (w.top_category && w.top_amount) parts.push(`Maior gasto: ${w.top_category} (${money(Number(w.top_amount))}).`);
+  return { title, body: parts.join(" "), url };
+}
+
 type Sub = { id: string; user_id: string; endpoint: string; p256dh: string; auth: string };
 
 Deno.serve(async req => {
@@ -157,6 +187,19 @@ Deno.serve(async req => {
       await send(sub, dueMessage(items), `vencimentos-${items[0].due_date}`);
     }
     return json({ users: byUser.size, ...stats });
+  }
+
+  if (body.mode === "weekly") {
+    if (req.headers.get("x-cron-secret") !== cfg.cron_secret) return json({ error: "unauthorized" }, 401);
+    const end = typeof body.end === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.end) ? lastSunday(body.end) : lastSunday(brazilDate());
+    const { data: weeks, error: weekError } = await admin.rpc("weekly_push_summaries", { p_end: end, p_hour: hour });
+    if (weekError) return json({ error: "weekly" }, 500);
+    const byUser = new Map(((weeks ?? []) as Week[]).map(w => [w.user_id, w]));
+    if (!byUser.size) return json({ end, users: 0, ...stats });
+    const { data: subs, error: subsError } = await admin.from("push_subscriptions").select("id, user_id, endpoint, p256dh, auth").in("user_id", [...byUser.keys()]);
+    if (subsError) return json({ error: "subscriptions" }, 500);
+    for (const sub of (subs ?? []) as Sub[]) await send(sub, weeklyMessage(byUser.get(sub.user_id)!, end), `semana-${end}`);
+    return json({ end, users: byUser.size, ...stats });
   }
 
   let onlyUser: string | null = null;

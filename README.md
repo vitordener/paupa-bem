@@ -58,7 +58,7 @@ No Render, as mesmas duas variáveis ficam em Environment. Como começam com `NE
 - `app/components/ReceiptField.tsx`: anexar, ver, trocar e remover a foto do comprovante
 - `app/components/AnnualReport.tsx` e `lib/report.ts`: relatório do ano (totais, mês a mês, categorias, destaques e tabela), com "Salvar PDF" pela impressão do navegador. Testes: `npm run test:report`
 - `app/components/ImportModal.tsx`: importa o extrato do banco (OFX ou CSV), marca duplicados e transferências, sugere categorias e gerencia as regras de importação ("uber" → Transporte), com opção de aplicar a regra aos lançamentos antigos
-- `app/components/NotificationsModal.tsx`: escolher quais avisos receber (resumo, orçamento, contas a vencer e a antecedência) e ativar as notificações no aparelho
+- `app/components/NotificationsModal.tsx`: escolher quais avisos receber (resumo do mês e da semana, orçamento, contas a vencer e a antecedência) e ativar as notificações no aparelho
 - `app/components/InstallPrompt.tsx`: convite para instalar o app no celular (Android e iPhone)
 - `app/components/PwaSetup.tsx`: registra o service worker (só em produção)
 - `app/components/ThemeToggle.tsx`: alterna o tema (automático, claro, escuro)
@@ -77,6 +77,7 @@ No Render, as mesmas duas variáveis ficam em Environment. Como começam com `NE
 - `supabase/functions/monthly-summary`: função que monta e envia o resumo (agendada todo dia 1º às 9h de Brasília). As chaves VAPID ficam no Vault do Supabase
 - Aviso de orçamento: o gatilho `budget_alerts_check` (tabela `transactions`) vê quando uma categoria com limite chega a 80% ou 100% no mês atual e chama a mesma função (`mode: "budget"`); a tabela `budget_alerts` guarda o que já foi avisado, para não repetir
 - Contas a vencer: todo dia às 9h07 ou 20h07 (Brasília) o pg_cron chama a função (`mode: "due"`), que usa `due_push_reminders` para achar a fatura do cartão (mesma conta do app) e as despesas mensais que vencem daqui a 1, 2 ou 3 dias (a antecedência que cada pessoa escolheu; 2 por padrão)
+- Resumo da semana: todo domingo às 9h13 ou 20h13 (Brasília) o pg_cron chama a função (`mode: "weekly"`, agendamentos `poupabem-resumo-semanal[-noite]`), que usa `weekly_push_summaries` para somar o gasto de segunda a domingo, comparar com a semana anterior e dizer a categoria com mais gasto. Liga e desliga em `notification_prefs.weekly_summary` (ligado por padrão) e segue o mesmo horário.
 - Preferências: a tabela `notification_prefs` guarda, por conta, quais avisos a pessoa quer; sem linha, tudo fica ligado. Os três envios respeitam a escolha (o teste manual sempre manda).
 - Horário: o resumo do mês e as contas a vencer saem às 9h ou às 20h (Brasília), conforme `notification_prefs.send_hour`. Há dois agendamentos de cada (`poupabem-resumo-mensal[-noite]`, `poupabem-contas-a-vencer[-noite]`) que mandam `hour` para a função. O aviso de orçamento sai na hora do lançamento.
 - `lib/store.ts`: acesso aos dados (Supabase ou navegador, com a mesma interface)

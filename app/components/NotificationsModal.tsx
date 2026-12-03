@@ -89,6 +89,10 @@ export default function NotificationsModal({ supabase, onClose }: { supabase: Su
             <Switch label="Resumo do mês" on={!!prefs?.monthlySummary} disabled={!supabase || !prefs} onChange={v => changePrefs({ monthlySummary: v })} />
           </div>
           <div className="nt-pref">
+            <span><b>Resumo da semana</b><small>Todo domingo, por volta das {prefs?.sendHour ?? 9}h, quanto você gastou na semana comparado com a anterior.</small></span>
+            <Switch label="Resumo da semana" on={!!prefs?.weeklySummary} disabled={!supabase || !prefs} onChange={v => changePrefs({ weeklySummary: v })} />
+          </div>
+          <div className="nt-pref">
             <span><b>Orçamento</b><small>Na hora do lançamento, quando uma categoria com limite chega a 80% e a 100% no mês.</small></span>
             <Switch label="Orçamento" on={!!prefs?.budget} disabled={!supabase || !prefs} onChange={v => changePrefs({ budget: v })} />
           </div>
@@ -108,9 +112,9 @@ export default function NotificationsModal({ supabase, onClose }: { supabase: Su
               </div>
             )}
           </div>
-          {(!prefs || prefs.monthlySummary || prefs.due) && (
+          {(!prefs || prefs.monthlySummary || prefs.weeklySummary || prefs.due) && (
             <div className="nt-pref">
-              <span><b>Horário</b><small>Do resumo do mês e das contas a vencer.</small></span>
+              <span><b>Horário</b><small>Dos resumos e das contas a vencer.</small></span>
               <div className="nt-days nt-hours" role="radiogroup" aria-label="Horário dos avisos">
                 {([[9, "Manhã", "9h"], [20, "Noite", "20h"]] as const).map(([h, label, time]) => (
                   <button key={h} type="button" role="radio" aria-checked={(prefs?.sendHour ?? 9) === h} aria-label={`${label}, por volta das ${time}`}
@@ -130,6 +134,10 @@ export default function NotificationsModal({ supabase, onClose }: { supabase: Su
           <div className="nt-example" aria-label="Exemplo de notificação do resumo">
             <span className="brand-mark nt-icon" aria-hidden="true">P</span>
             <span><b>Resumo de novembro</b><small>Você gastou R$ 2.340,00 (12% a menos que outubro) e recebeu R$ 4.800,00. Sobrou R$ 2.460,00.</small></span>
+          </div>
+          <div className="nt-example" aria-label="Exemplo de resumo da semana">
+            <span className="brand-mark nt-icon" aria-hidden="true">P</span>
+            <span><b>Sua semana (23/11 a 29/11)</b><small>Você gastou R$ 412,30 (18% a menos que a semana anterior). Maior gasto: Alimentação (R$ 198,50).</small></span>
           </div>
           <div className="nt-example" aria-label="Exemplo de aviso de orçamento">
             <span className="brand-mark nt-icon" aria-hidden="true">P</span>
