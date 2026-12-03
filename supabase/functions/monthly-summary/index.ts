@@ -3,6 +3,7 @@
 //  - {"mode":"test"} com o login do usuário: resumo do mês atual (até agora), só para os aparelhos dele.
 //  - {"mode":"budget","alerts":[...]} com o cabeçalho x-cron-secret: aviso de orçamento (80% ou 100% do limite),
 //    pedido pelo próprio banco quando um lançamento faz a categoria passar do nível.
+//  - {"mode":"due"} com o cabeçalho x-cron-secret: todo dia, o que vence daqui a 2 dias (fatura do cartão e despesas mensais).
 import { createClient } from "npm:@supabase/supabase-js@2.49.1";
 import webpush from "npm:web-push@3.6.7";
 
@@ -70,6 +71,33 @@ function budgetMessage(a: BudgetAlert) {
   };
 }
 
+/** Data de hoje (AAAA-MM-DD) no horário de Brasília. */
+const brazilDate = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+const WEEKDAYS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+
+type Due = { user_id: string; kind: "card" | "recurring"; name: string; amount: number; due_date: string };
+
+function dueMessage(items: Due[]) {
+  const d = items[0].due_date;
+  const when = `dia ${d.slice(8, 10)}/${d.slice(5, 7)} (${WEEKDAYS[new Date(`${d}T12:00:00Z`).getUTCDay()]})`;
+  const label = (i: Due) => (i.kind === "card" ? `Fatura do ${i.name}` : i.name);
+  const url = `/?mes=${d.slice(0, 7)}`;
+  if (items.length === 1) {
+    const i = items[0];
+    return {
+      title: `${label(i)} vence em 2 dias`,
+      body: i.kind === "card" ? `Faltam ${money(Number(i.amount))} para pagar. Vencimento ${when}.` : `${money(Number(i.amount))}, ${when}.`,
+      url,
+    };
+  }
+  const sorted = [...items].sort((a, b) => Number(b.amount) - Number(a.amount));
+  const shown = sorted.slice(0, 4).map(i => `${label(i)} ${money(Number(i.amount))}`);
+  const rest = sorted.length - shown.length;
+  const list = rest > 0 ? `${shown.join(", ")} e mais ${rest}` : `${shown.slice(0, -1).join(", ")} e ${shown.at(-1)}`;
+  const total = items.reduce((s, i) => s + Number(i.amount), 0);
+  return { title: `${items.length} contas vencem em 2 dias`, body: `${when[0].toUpperCase()}${when.slice(1)}: ${list}. Total ${money(total)}.`, url };
+}
+
 type Sub = { id: string; user_id: string; endpoint: string; p256dh: string; auth: string };
 
 Deno.serve(async req => {
@@ -108,6 +136,22 @@ Deno.serve(async req => {
       for (const sub of (subs as Sub[]).filter(x => x.user_id === a.user_id)) await send(sub, msg, `orcamento-${a.month}-${a.category}`);
     }
     return json(stats);
+  }
+
+  if (body.mode === "due") {
+    if (req.headers.get("x-cron-secret") !== cfg.cron_secret) return json({ error: "unauthorized" }, 401);
+    const { data: due, error: dueError } = await admin.rpc("due_push_reminders", { p_today: brazilDate() });
+    if (dueError) return json({ error: "due" }, 500);
+    const byUser = new Map<string, Due[]>();
+    for (const i of (due ?? []) as Due[]) byUser.set(i.user_id, [...(byUser.get(i.user_id) ?? []), i]);
+    if (!byUser.size) return json(stats);
+    const { data: subs, error: subsError } = await admin.from("push_subscriptions").select("id, user_id, endpoint, p256dh, auth").in("user_id", [...byUser.keys()]);
+    if (subsError) return json({ error: "subscriptions" }, 500);
+    for (const sub of (subs ?? []) as Sub[]) {
+      const items = byUser.get(sub.user_id)!;
+      await send(sub, dueMessage(items), `vencimentos-${items[0].due_date}`);
+    }
+    return json({ users: byUser.size, ...stats });
   }
 
   let onlyUser: string | null = null;

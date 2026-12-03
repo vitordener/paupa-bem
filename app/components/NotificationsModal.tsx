@@ -41,7 +41,11 @@ export default function NotificationsModal({ supabase, onClose }: { supabase: Su
           <button type="button" className="icon-button" aria-label="Fechar" onClick={close}><X size={18} /></button>
         </div>
 
-        <p className="nt-lead">Todo <b>dia 1º, por volta das 9h</b>, o PoupaBem avisa como foi o mês que acabou. E, nas categorias com limite, avisa quando os gastos chegam a <b>80%</b> e a <b>100%</b> do limite do mês.</p>
+        <ul className="nt-lead nt-list">
+          <li><b>Resumo do mês:</b> todo dia 1º, por volta das 9h, como foi o mês que acabou.</li>
+          <li><b>Orçamento:</b> quando uma categoria com limite chega a 80% e a 100% do mês.</li>
+          <li><b>Contas a vencer:</b> 2 dias antes da fatura do cartão e das despesas que repetem todo mês.</li>
+        </ul>
         <div className="nt-example" aria-label="Exemplo de notificação do resumo">
           <span className="brand-mark nt-icon" aria-hidden="true">P</span>
           <span><b>Resumo de novembro</b><small>Você gastou R$ 2.340,00 (12% a menos que outubro) e recebeu R$ 4.800,00. Sobrou R$ 2.460,00.</small></span>
@@ -49,6 +53,10 @@ export default function NotificationsModal({ supabase, onClose }: { supabase: Su
         <div className="nt-example" aria-label="Exemplo de aviso de orçamento">
           <span className="brand-mark nt-icon" aria-hidden="true">P</span>
           <span><b>Alimentação: 85% do limite</b><small>Você já gastou R$ 850,00 de R$ 1.000,00 em dezembro. Restam R$ 150,00.</small></span>
+        </div>
+        <div className="nt-example" aria-label="Exemplo de aviso de conta a vencer">
+          <span className="brand-mark nt-icon" aria-hidden="true">P</span>
+          <span><b>2 contas vencem em 2 dias</b><small>Dia 10/12 (quinta): Aluguel R$ 1.500,00 e Fatura do Nubank R$ 820,00. Total R$ 2.320,00.</small></span>
         </div>
 
         {!supabase ? (
@@ -75,7 +83,7 @@ export default function NotificationsModal({ supabase, onClose }: { supabase: Su
           </>
         ) : (
           <button type="button" className="primary-button submit-button" disabled={!!busy}
-            onClick={() => run("on", () => enablePush(supabase), "Pronto! Você vai receber o resumo todo dia 1º e os avisos de orçamento.")}>
+            onClick={() => run("on", () => enablePush(supabase), "Pronto! Você vai receber o resumo do mês, os avisos de orçamento e as contas a vencer.")}>
             <BellRing size={16} /> {busy === "on" ? "Ativando..." : "Ativar notificações"}
           </button>
         )}
