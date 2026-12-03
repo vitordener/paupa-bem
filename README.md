@@ -60,6 +60,7 @@ No Render, as mesmas duas variáveis ficam em Environment. Como começam com `NE
 - `app/dark.css`: tema escuro, **gerado** a partir do `globals.css` por `npm run dark-css` (rode depois de mudar cores)
 - `app/manifest.ts`, `public/sw.js`, `public/offline.html` e ícones: app instalável (PWA) com página offline
 - `lib/finance.ts`: tipos e cálculos (valores, datas, períodos)
+- `lib/csv.ts`: exportar movimentações em CSV (formato do Excel brasileiro)
 - `lib/store.ts`: acesso aos dados (Supabase ou navegador, com a mesma interface)
 - `lib/supabase.ts`: cliente Supabase
 - `supabase/migrations/`: estrutura do banco e políticas RLS

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, FileText, Home as HomeIcon,
+  ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Download, FileText, Home as HomeIcon,
   Landmark, LayoutDashboard, LogOut, PiggyBank, Plus, Repeat, Search, Sparkles, Tags, TrendingUp, Wallet, X,
 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
@@ -21,6 +21,7 @@ import RecurringManager from "@/app/components/RecurringManager";
 import UpcomingPanel from "@/app/components/UpcomingPanel";
 import AccountsPanel from "@/app/components/AccountsPanel";
 import AccountManager from "@/app/components/AccountManager";
+import { buildCsv, csvFilename, downloadCsv, type CsvRow } from "@/lib/csv";
 import ThemeToggle from "@/app/components/ThemeToggle";
 import InstallPrompt from "@/app/components/InstallPrompt";
 import EvolutionChart from "@/app/components/EvolutionChart";
@@ -190,6 +191,22 @@ export default function Home() {
     .map(tr => ({ type: "tr", tr }));
   const visible = [...visibleTx, ...visibleTr].sort((a, b) => itemDate(b).localeCompare(itemDate(a)));
   const listed = showAll ? visible : visible.slice(0, 8);
+
+  /** Baixa o que está na lista (período, filtros e busca), do mais antigo ao mais novo. */
+  function exportCsv() {
+    const rows: CsvRow[] = [...visible].reverse().map(item => item.type === "tx"
+      ? {
+          date: item.t.date, title: item.t.title, type: item.t.kind === "income" ? "Receita" : "Despesa",
+          category: nameOf(item.t.categoryId), account: item.t.accountId ? accountLabel(item.t.accountId) : "",
+          amount: item.t.kind === "income" ? item.t.amount : -item.t.amount,
+          installment: item.t.installment ? `${item.t.installment.number}/${item.t.installment.total}` : "",
+        }
+      : {
+          date: item.tr.date, title: item.tr.note || "Transferência", type: "Transferência", category: "",
+          account: `${accountLabel(item.tr.fromId)} → ${accountLabel(item.tr.toId)}`, amount: item.tr.amount, installment: "",
+        });
+    downloadCsv(csvFilename(period === ALL ? "todo o período" : monthLabel(period)), buildCsv(rows));
+  }
 
   function changePeriod(next: Period) {
     setPeriod(next);
@@ -448,6 +465,8 @@ export default function Home() {
                 {accountFilter && <button type="button" className="chip chip-active" onClick={() => changeAccountFilter(null)} aria-label={`Remover filtro ${accountFilterName}`}>{accountFilterName} <X size={12}/></button>}
                 {categoryFilter && <button type="button" className="chip chip-active" onClick={() => changeCategoryFilter(null)} aria-label={`Remover filtro ${filterName}`}>{filterName} <X size={12}/></button>}
                 <div className="search-box"><Search size={16}/><input placeholder="Buscar movimentação..." value={search} onChange={e => setSearch(e.target.value)}/></div>
+                <button type="button" className="chip" onClick={exportCsv} disabled={!loaded || visible.length === 0}
+                  title="Baixar a lista em planilha (abre no Excel)" aria-label={`Exportar ${visible.length} ${visible.length === 1 ? "movimentação" : "movimentações"} em CSV`}><Download size={12}/> CSV</button>
               </div>
               <div className="transaction-list">
                 {!loaded ? <div className="empty">Carregando...</div>
