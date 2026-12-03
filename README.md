@@ -55,6 +55,7 @@ No Render, as mesmas duas variáveis ficam em Environment. Como começam com `NE
 - `app/components/TransactionModal.tsx`: formulário de lançamento
 - `app/components/UpcomingPanel.tsx`: recorrentes que ainda vão cair no mês
 - `app/components/ListFiltersPanel.tsx`: filtros da lista (tipo, faixa de valor e intervalo de datas)
+- `app/components/ReceiptField.tsx`: anexar, ver, trocar e remover a foto do comprovante
 - `app/components/InstallPrompt.tsx`: convite para instalar o app no celular (Android e iPhone)
 - `app/components/PwaSetup.tsx`: registra o service worker (só em produção)
 - `app/components/ThemeToggle.tsx`: alterna o tema (automático, claro, escuro)
@@ -62,6 +63,7 @@ No Render, as mesmas duas variáveis ficam em Environment. Como começam com `NE
 - `app/manifest.ts`, `public/sw.js`, `public/offline.html` e ícones: app instalável (PWA) com página offline
 - `lib/finance.ts`: tipos e cálculos (valores, datas, períodos)
 - `lib/csv.ts`: exportar movimentações em CSV (formato do Excel brasileiro)
+- `lib/receipt.ts`: reduz a foto do comprovante (máx. 1600px, JPEG) antes de enviar
 - `lib/store.ts`: acesso aos dados (Supabase ou navegador, com a mesma interface)
 - `lib/supabase.ts`: cliente Supabase
 - `supabase/migrations/`: estrutura do banco e políticas RLS

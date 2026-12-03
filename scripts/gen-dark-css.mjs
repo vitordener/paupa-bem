@@ -8,7 +8,7 @@ const OUT = new URL("../app/dark.css", import.meta.url);
 const PREFIX = 'html[data-theme="dark"]';
 
 // Partes que já são escuras no tema claro (cartão de saldo, fundo das janelas): ficam iguais.
-const KEEP_SELECTOR = /\.balance-card|\.modal-backdrop|\.accumulated|\.big-number\.negative/;
+const KEEP_SELECTOR = /\.balance-card|\.modal-backdrop|\.receipt-viewer\b(?!-)|\.accumulated|\.big-number\.negative/;
 // Sombras continuam escuras.
 const KEEP_PROP = /shadow/;
 

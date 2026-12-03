@@ -708,4 +708,33 @@ html[data-theme="dark"] .list-summary {
 html[data-theme="dark"] .list-summary b {
     color: var(--ink)
 }
+html[data-theme="dark"] .receipt-add {
+    border: 1px dashed #36403a;
+    color: #b0c0b6
+}
+html[data-theme="dark"] .receipt-add:hover {
+    border-color: #408164;
+    color: var(--green);
+    background: #212422
+}
+html[data-theme="dark"] .receipt-item {
+    border: 1px solid #2c312d
+}
+html[data-theme="dark"] .receipt-thumb {
+    border: 1px solid var(--line);
+    background: #252726;
+    color: #94a29c
+}
+html[data-theme="dark"] .receipt-text b {
+    color: #cfe2d6
+}
+html[data-theme="dark"] .receipt-text small {
+    color: #94a29c
+}
+html[data-theme="dark"] .receipt-viewer {
+    background: #0a1410f0
+}
+html[data-theme="dark"] .row-receipt {
+    color: #94a29c
+}
 html[data-theme="dark"]{--bg:#121413}

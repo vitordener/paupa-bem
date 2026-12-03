@@ -15,6 +15,12 @@ export interface Store {
   /** Exclui todas as parcelas de uma compra. */
   deleteInstallments(group: string): Promise<void>;
   deleteTransaction(id: string): Promise<void>;
+  /** Guarda a foto de um comprovante e devolve o caminho para salvar no lançamento. */
+  uploadReceipt(image: Blob): Promise<string>;
+  /** Endereço temporário para mostrar a foto. */
+  receiptUrl(path: string): Promise<string>;
+  /** Apaga a foto (sem erro se já não existir). */
+  removeReceipt(path: string): Promise<void>;
   createCategory(name: string, kind: Kind): Promise<Category>;
   /** Renomeia e/ou define o limite mensal. */
   updateCategory(id: string, patch: CategoryPatch): Promise<Category>;
@@ -52,6 +58,10 @@ export class StoreError extends Error {}
 const DUPLICATE = "Já existe uma categoria com esse nome.";
 const IN_USE = "Esta categoria tem lançamentos. Escolha para qual categoria movê-los.";
 const OFFLINE = "Não foi possível concluir agora. Verifique sua conexão e tente novamente.";
+const RECEIPTS = "receipts";
+const RECEIPT_FAILED = "Não foi possível enviar a foto. Verifique a conexão e tente de novo.";
+const RECEIPT_MISSING = "Não foi possível abrir a foto do comprovante.";
+const DEMO_RECEIPTS = "poupabem-demo-receipts";
 const DUPLICATE_ACCOUNT = "Já existe uma conta com esse nome.";
 const OVERDRAWN = "Não dá para retirar mais do que está guardado na meta.";
 
@@ -61,6 +71,7 @@ type TransactionRow = {
   id: string; description: string; category_id: string; date: string; amount: number | string; type: Kind;
   recurring_id: string | null; account_id: string | null;
   installment_group: string | null; installment_number: number | null; installment_total: number | null;
+  receipt_path: string | null;
 };
 type TransferRow = {
   id: string; from_account_id: string | null; to_account_id: string | null; amount: number | string; date: string; note: string | null;
@@ -76,7 +87,7 @@ type GoalRow = { id: string; name: string; target_amount: number | string; deadl
 type GoalEntryRow = { id: string; goal_id: string; amount: number | string; date: string };
 type CategoryRow = { id: string; name: string; kind: Kind; monthly_limit: number | string | null };
 
-const TX_COLUMNS = "id, description, category_id, date, amount, type, recurring_id, account_id, installment_group, installment_number, installment_total";
+const TX_COLUMNS = "id, description, category_id, date, amount, type, recurring_id, account_id, installment_group, installment_number, installment_total, receipt_path";
 const RULE_COLUMNS = "id, description, category_id, amount, type, day_of_month, start_month, last_generated_month, account_id";
 const ACCOUNT_COLUMNS = "id, name, opening_balance, kind, closing_day, due_day";
 const TRANSFER_COLUMNS = "id, from_account_id, to_account_id, amount, date, note";
@@ -108,6 +119,7 @@ const fromRow = (row: TransactionRow): Transaction => ({
   recurringId: row.recurring_id, accountId: row.account_id,
   installment: row.installment_group
     ? { group: row.installment_group, number: row.installment_number ?? 1, total: row.installment_total ?? 1 } : null,
+  receipt: row.receipt_path,
 });
 
 const fromRuleRow = (row: RecurringRow): RecurringRule => ({
@@ -178,7 +190,7 @@ export function supabaseStore(supabase: SupabaseClient): Store {
     async saveTransaction(input) {
       const payload = {
         description: input.title, category_id: input.categoryId, date: input.date, amount: input.amount, type: input.kind,
-        account_id: input.accountId,
+        account_id: input.accountId, receipt_path: input.receipt,
       };
       const query = input.id
         ? supabase.from("transactions").update(payload).eq("id", input.id)
@@ -193,11 +205,31 @@ export function supabaseStore(supabase: SupabaseClient): Store {
       if (error) fail(error);
     },
 
+    async uploadReceipt(image) {
+      const { data: auth } = await supabase.auth.getSession();
+      const uid = auth.session?.user.id;
+      if (!uid) throw new StoreError(OFFLINE);
+      const path = `${uid}/${crypto.randomUUID()}.jpg`;
+      const { error } = await supabase.storage.from(RECEIPTS).upload(path, image, { contentType: "image/jpeg" });
+      if (error) throw new StoreError(RECEIPT_FAILED);
+      return path;
+    },
+
+    async receiptUrl(path) {
+      const { data, error } = await supabase.storage.from(RECEIPTS).createSignedUrl(path, 3600);
+      if (error || !data) throw new StoreError(RECEIPT_MISSING);
+      return data.signedUrl;
+    },
+
+    async removeReceipt(path) {
+      await supabase.storage.from(RECEIPTS).remove([path]);
+    },
+
     async createInstallments(input, count) {
       const group = crypto.randomUUID();
       // Um único insert com todas as parcelas: ou entram todas, ou nenhuma.
       const rows = splitInstallments(input, count).map(p => ({
-        description: p.title, category_id: p.categoryId, date: p.date, amount: p.amount, type: p.kind, account_id: p.accountId,
+        description: p.title, category_id: p.categoryId, date: p.date, amount: p.amount, type: p.kind, account_id: p.accountId, receipt_path: p.receipt,
         installment_group: group, installment_number: p.number, installment_total: count,
       }));
       const { data, error } = await supabase.from("transactions").insert(rows).select(TX_COLUMNS).returns<TransactionRow[]>();
@@ -348,10 +380,10 @@ function demoData(): LocalData {
     accounts: [],
     transfers: [],
     transactions: [
-      { id: crypto.randomUUID(), title: "Salário", categoryId: id("Salário", "income"), date: "2026-12-02", amount: 4800, kind: "income", recurringId: null, accountId: null, installment: null },
-      { id: crypto.randomUUID(), title: "Supermercado", categoryId: id("Alimentação", "expense"), date: "2026-12-02", amount: 286.4, kind: "expense", recurringId: null, accountId: null, installment: null },
-      { id: crypto.randomUUID(), title: "Internet", categoryId: id("Moradia", "expense"), date: "2026-12-01", amount: 109.9, kind: "expense", recurringId: null, accountId: null, installment: null },
-      { id: crypto.randomUUID(), title: "Freelance", categoryId: id("Renda extra", "income"), date: "2026-11-29", amount: 650, kind: "income", recurringId: null, accountId: null, installment: null },
+      { id: crypto.randomUUID(), title: "Salário", categoryId: id("Salário", "income"), date: "2026-12-02", amount: 4800, kind: "income", recurringId: null, accountId: null, installment: null, receipt: null },
+      { id: crypto.randomUUID(), title: "Supermercado", categoryId: id("Alimentação", "expense"), date: "2026-12-02", amount: 286.4, kind: "expense", recurringId: null, accountId: null, installment: null, receipt: null },
+      { id: crypto.randomUUID(), title: "Internet", categoryId: id("Moradia", "expense"), date: "2026-12-01", amount: 109.9, kind: "expense", recurringId: null, accountId: null, installment: null, receipt: null },
+      { id: crypto.randomUUID(), title: "Freelance", categoryId: id("Renda extra", "income"), date: "2026-11-29", amount: 650, kind: "income", recurringId: null, accountId: null, installment: null, receipt: null },
     ],
   };
 }
@@ -369,7 +401,7 @@ export function localStore(): Store {
     data.accounts = (data.accounts ?? []).map(a => ({ ...a, kind: a.kind ?? "account", closingDay: a.closingDay ?? null, dueDay: a.dueDay ?? null }));
     data.transfers ??= [];
     data.recurring = data.recurring.map(r => ({ ...r, accountId: r.accountId ?? null }));
-    data.transactions = data.transactions.map(t => ({ ...t, recurringId: t.recurringId ?? null, accountId: t.accountId ?? null, installment: t.installment ?? null }));
+    data.transactions = data.transactions.map(t => ({ ...t, recurringId: t.recurringId ?? null, accountId: t.accountId ?? null, installment: t.installment ?? null, receipt: t.receipt ?? null }));
     return data;
   };
   const write = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* sem armazenamento: segue só na memória */ } };
@@ -386,7 +418,7 @@ export function localStore(): Store {
           if (!d.transactions.some(t => t.recurringId === rule.id && t.date === occ.date)) {
             d.transactions.push({
               id: crypto.randomUUID(), title: rule.title, categoryId: rule.categoryId, date: occ.date,
-              amount: rule.amount, kind: rule.kind, recurringId: rule.id, accountId: rule.accountId, installment: null,
+              amount: rule.amount, kind: rule.kind, recurringId: rule.id, accountId: rule.accountId, installment: null, receipt: null,
             });
           }
           rule.lastGenerated = occ.month;
@@ -413,6 +445,38 @@ export function localStore(): Store {
       const d = read();
       d.transactions = d.transactions.filter(t => t.id !== id);
       write();
+    },
+    async uploadReceipt(image) {
+      // Demonstração: a foto fica no navegador, em texto (data URL).
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result));
+        r.onerror = () => reject(new StoreError(RECEIPT_FAILED));
+        r.readAsDataURL(image);
+      });
+      const path = `demo/${crypto.randomUUID()}`;
+      try {
+        const all = JSON.parse(localStorage.getItem(DEMO_RECEIPTS) ?? "{}");
+        all[path] = dataUrl;
+        localStorage.setItem(DEMO_RECEIPTS, JSON.stringify(all));
+      } catch {
+        throw new StoreError("Sem espaço no navegador para mais fotos. Remova algumas ou use uma conta online.");
+      }
+      return path;
+    },
+    async receiptUrl(path) {
+      try {
+        const url = JSON.parse(localStorage.getItem(DEMO_RECEIPTS) ?? "{}")[path];
+        if (url) return url;
+      } catch { /* sem armazenamento */ }
+      throw new StoreError(RECEIPT_MISSING);
+    },
+    async removeReceipt(path) {
+      try {
+        const all = JSON.parse(localStorage.getItem(DEMO_RECEIPTS) ?? "{}");
+        delete all[path];
+        localStorage.setItem(DEMO_RECEIPTS, JSON.stringify(all));
+      } catch { /* sem armazenamento */ }
     },
     async createInstallments(input, count) {
       const d = read();

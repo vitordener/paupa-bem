@@ -7,6 +7,7 @@ import {
   type Account, type Category, type Kind, type RecurringInput, type RecurringRule, type Transaction, type TransactionInput,
 } from "@/lib/finance";
 import { StoreError } from "@/lib/store";
+import ReceiptField, { type ReceiptDraft } from "@/app/components/ReceiptField";
 
 const NEW_CATEGORY = "__new__";
 const messageOf = (e: unknown) => (e instanceof StoreError ? e.message : "Não foi possível concluir agora. Tente novamente.");
@@ -14,8 +15,14 @@ const messageOf = (e: unknown) => (e instanceof StoreError ? e.message : "Não f
 export default function TransactionModal({
   editing, categories, defaultDate, onSave, onSaveRecurring, onDelete, onCreateCategory, onClose,
   initialRepeat = false, rule = null, onOpenRecurring, accounts = [], defaultAccountId = null,
-  onSaveInstallments, onDeleteInstallments,
+  onSaveInstallments, onDeleteInstallments, receipts,
 }: {
+  /** Fotos de comprovante (enviar, mostrar e apagar). */
+  receipts: {
+    upload: (image: Blob) => Promise<string>;
+    url: (path: string) => Promise<string>;
+    remove: (path: string) => Promise<void>;
+  };
   /** Compra parcelada no cartão (só lançamentos novos). */
   onSaveInstallments?: (input: TransactionInput, count: number) => Promise<void>;
   /** Exclui todas as parcelas da compra em edição. */
@@ -44,6 +51,7 @@ export default function TransactionModal({
   const [categoryId, setCategoryId] = useState(editing?.categoryId ?? firstOf("expense"));
   const [accountId, setAccountId] = useState<string>((editing ? editing.accountId : defaultAccountId) ?? "");
   const [date, setDate] = useState(editing?.date ?? defaultDate);
+  const [receipt, setReceipt] = useState<ReceiptDraft>(editing?.receipt ? { kind: "saved", path: editing.receipt } : { kind: "none" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<"" | "save" | "delete" | "category">("");
   // Criação rápida de categoria dentro do formulário.
@@ -93,17 +101,26 @@ export default function TransactionModal({
     if (!categoryId) { setError("Escolha uma categoria."); return; }
     setBusy("save");
     setError("");
-    try {
-      if (parts > 1 && onSaveInstallments) {
-        await onSaveInstallments({ title: title.trim(), categoryId, date, amount: numeric, kind, accountId: accountId || null }, parts);
-        return;
-      }
-      if (!editing && repeat) {
+    if (!editing && repeat) {
+      try {
         await onSaveRecurring({ title: title.trim(), categoryId, amount: numeric, kind, day: repeatDay, startMonth: date.slice(0, 7), accountId: accountId || null });
-        return;
+      } catch (err) {
+        setError(messageOf(err));
+        setBusy("");
       }
-      await onSave({ id: editing?.id, title: title.trim(), categoryId, date, amount: numeric, kind, accountId: accountId || null });
+      return;
+    }
+    // Foto nova: envia primeiro e guarda o caminho no lançamento.
+    let uploaded: string | null = null;
+    try {
+      if (receipt.kind === "new") uploaded = await receipts.upload(receipt.blob);
+      const receiptPath = receipt.kind === "new" ? uploaded : receipt.kind === "saved" ? receipt.path : null;
+      const input = { title: title.trim(), categoryId, date, amount: numeric, kind, accountId: accountId || null, receipt: receiptPath };
+      if (parts > 1 && onSaveInstallments) await onSaveInstallments(input, parts);
+      else await onSave({ ...input, id: editing?.id });
     } catch (err) {
+      // O lançamento não foi salvo: a foto enviada agora ficaria solta.
+      if (uploaded) receipts.remove(uploaded).catch(() => {});
       setError(messageOf(err));
       setBusy("");
     }
@@ -187,7 +204,7 @@ export default function TransactionModal({
             <select value={installments} onChange={e => setInstallments(Number(e.target.value))}>
               <option value={1}>À vista</option>
               {Array.from({ length: 23 }, (_, i) => i + 2).map(n => {
-                const first = preview ? splitInstallments({ title, categoryId, date, amount: preview, kind, accountId }, n)[1].amount : null;
+                const first = preview ? splitInstallments({ title, categoryId, date, amount: preview, kind, accountId, receipt: null }, n)[1].amount : null;
                 return <option key={n} value={n}>{n}x{first !== null ? ` de ${money(first)}` : ""}</option>;
               })}
             </select>
@@ -223,6 +240,11 @@ export default function TransactionModal({
               {onOpenRecurring && <> <button type="button" className="link-button" onClick={onOpenRecurring}>Editar a recorrência</button></>}
             </span>
           </p>
+        )}
+
+        {!(repeat && !editing) && (
+          <ReceiptField value={receipt} onChange={d => { setReceipt(d); setError(""); }} getUrl={receipts.url}
+            disabled={!!busy} onError={setError} />
         )}
 
         {error && <p className="form-error" role="alert">{error}</p>}

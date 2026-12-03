@@ -25,6 +25,8 @@ export type Transaction = {
   accountId: string | null;
   /** Parcela de uma compra parcelada (null = à vista). */
   installment: Installment | null;
+  /** Foto do comprovante (caminho no armazenamento; null = sem foto). */
+  receipt: string | null;
 };
 
 export type Installment = { group: string; number: number; total: number };

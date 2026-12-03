@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Download, FileText, SlidersHorizontal, Home as HomeIcon,
+  ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Download, FileText, SlidersHorizontal, Home as HomeIcon, Paperclip,
   Landmark, LayoutDashboard, LogOut, PiggyBank, Plus, Repeat, Search, Sparkles, Tags, TrendingUp, Wallet, X,
 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
@@ -243,8 +243,26 @@ export default function Home() {
 
   // ---- Ações (os erros sobem para os formulários, que mostram a mensagem) ----
 
+  // Fotos de comprovante: as funções não mudam entre renderizações (o campo usa getUrl como dependência).
+  const receipts = useMemo(() => ({
+    upload: (image: Blob) => store.uploadReceipt(image),
+    url: (path: string) => store.receiptUrl(path),
+    remove: (path: string) => store.removeReceipt(path),
+  }), []);
+
+  /** Apaga a foto se nenhum lançamento restante a usa (parcelas compartilham a mesma foto). */
+  function releaseReceipts(paths: (string | null)[], remaining: Transaction[]) {
+    for (const path of new Set(paths)) {
+      if (path && !remaining.some(t => t.receipt === path)) store.removeReceipt(path).catch(() => {});
+    }
+  }
+
   async function saveTransaction(input: TransactionInput) {
+    const previous = input.id ? transactions.find(t => t.id === input.id) : undefined;
     const saved = await store.saveTransaction(input);
+    if (previous?.receipt && previous.receipt !== saved.receipt) {
+      releaseReceipts([previous.receipt], transactions.map(t => (t.id === saved.id ? saved : t)));
+    }
     setTransactions(prev => [saved, ...prev.filter(t => t.id !== saved.id)].sort(byDateDesc));
     setForm(null);
     // Se o lançamento caiu em outro mês, mostra esse mês para a pessoa ver o que salvou.
@@ -261,6 +279,7 @@ export default function Home() {
   async function deleteInstallments(group: string) {
     await store.deleteInstallments(group);
     setTransactions(prev => prev.filter(t => t.installment?.group !== group));
+    releaseReceipts(transactions.filter(t => t.installment?.group === group).map(t => t.receipt), transactions.filter(t => t.installment?.group !== group));
     setForm(null);
   }
 
@@ -293,6 +312,7 @@ export default function Home() {
   async function deleteTransaction(t: Transaction) {
     await store.deleteTransaction(t.id);
     setTransactions(prev => prev.filter(x => x.id !== t.id));
+    releaseReceipts([t.receipt], transactions.filter(x => x.id !== t.id));
     setForm(null);
   }
 
@@ -519,7 +539,7 @@ export default function Home() {
                     return (
                     <button type="button" className="transaction-row" key={t.id} onClick={() => setForm(t)} title="Editar ou excluir">
                       <div className={`transaction-symbol ${t.kind}`}>{t.kind === "income" ? <ArrowDownLeft size={18}/> : <ArrowUpRight size={18}/>}</div>
-                      <div className="transaction-info"><b>{t.title}{t.installment && <span className="row-installment"> {t.installment.number}/{t.installment.total}</span>}</b><span>{t.recurringId && <Repeat size={10} className="row-repeat" aria-label="Recorrente" />}{nameOf(t.categoryId)}{t.accountId && accountNames.has(t.accountId) && <> · {accountNames.get(t.accountId)}</>} · {new Date(`${t.date}T12:00:00`).toLocaleDateString("pt-BR")}</span></div>
+                      <div className="transaction-info"><b>{t.title}{t.installment && <span className="row-installment"> {t.installment.number}/{t.installment.total}</span>}{t.receipt && <Paperclip size={11} className="row-receipt" aria-label="Com comprovante" />}</b><span>{t.recurringId && <Repeat size={10} className="row-repeat" aria-label="Recorrente" />}{nameOf(t.categoryId)}{t.accountId && accountNames.has(t.accountId) && <> · {accountNames.get(t.accountId)}</>} · {new Date(`${t.date}T12:00:00`).toLocaleDateString("pt-BR")}</span></div>
                       <strong className={t.kind === "income" ? "amount-in" : "amount-out"}>{t.kind === "income" ? "+" : "−"} {money(t.amount)}</strong>
                     </button>
                     );
@@ -582,6 +602,7 @@ export default function Home() {
           defaultDate={newTransactionDate}
           onSave={saveTransaction}
           onDelete={deleteTransaction}
+          receipts={receipts}
           onCreateCategory={createCategory}
           onClose={() => setForm(null)}
         />
