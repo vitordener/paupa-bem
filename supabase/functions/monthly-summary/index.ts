@@ -5,6 +5,7 @@
 //    pedido pelo próprio banco quando um lançamento faz a categoria passar do nível.
 //  - {"mode":"due"} com o cabeçalho x-cron-secret: todo dia, o que vence daqui a 1, 2 ou 3 dias, conforme a preferência
 //    de cada pessoa (fatura do cartão e despesas mensais). Quem desligou um tipo de aviso não recebe (filtrado no banco).
+//  - "hour" (9 ou 20) nos modos agendados: só para quem escolheu receber nesse horário (sem "hour" = 9).
 import { createClient } from "npm:@supabase/supabase-js@2.49.1";
 import webpush from "npm:web-push@3.6.7";
 
@@ -112,6 +113,7 @@ Deno.serve(async req => {
   if (cfgError || !cfg?.vapid_private) return json({ error: "config" }, 500);
 
   const body = await req.json().catch(() => ({}));
+  const hour = body.hour === 20 ? 20 : 9;
   webpush.setVapidDetails("https://paupa-bem.onrender.com", cfg.vapid_public, cfg.vapid_private);
   const stats = { sent: 0, removed: 0, failed: 0 };
   const send = async (sub: Sub, message: { title: string; body: string; url: string }, tag?: string) => {
@@ -143,7 +145,7 @@ Deno.serve(async req => {
 
   if (body.mode === "due") {
     if (req.headers.get("x-cron-secret") !== cfg.cron_secret) return json({ error: "unauthorized" }, 401);
-    const { data: due, error: dueError } = await admin.rpc("due_push_reminders", { p_today: brazilDate() });
+    const { data: due, error: dueError } = await admin.rpc("due_push_reminders", { p_today: brazilDate(), p_hour: hour });
     if (dueError) return json({ error: "due" }, 500);
     const byUser = new Map<string, Due[]>();
     for (const i of (due ?? []) as Due[]) byUser.set(i.user_id, [...(byUser.get(i.user_id) ?? []), i]);
@@ -176,7 +178,7 @@ Deno.serve(async req => {
   const target = partial ? today : today.m === 1 ? { y: today.y - 1, m: 12 } : { y: today.y, m: today.m - 1 };
   const month = `${target.y}-${String(target.m).padStart(2, "0")}`;
 
-  const { data: summaries, error } = await admin.rpc("monthly_push_summaries", { p_month: `${month}-01`, p_user: onlyUser });
+  const { data: summaries, error } = await admin.rpc("monthly_push_summaries", { p_month: `${month}-01`, p_user: onlyUser, p_hour: onlyUser ? null : hour });
   if (error) return json({ error: "summary" }, 500);
 
   let subsQuery = admin.from("push_subscriptions").select("id, user_id, endpoint, p256dh, auth");

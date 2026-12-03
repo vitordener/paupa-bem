@@ -74,8 +74,9 @@ No Render, as mesmas duas variáveis ficam em Environment. Como começam com `NE
 - `lib/push.ts`: notificações (Web Push): ativar, desativar, enviar teste e ler/salvar as preferências (`notification_prefs`)
 - `supabase/functions/monthly-summary`: função que monta e envia o resumo (agendada todo dia 1º às 9h de Brasília). As chaves VAPID ficam no Vault do Supabase
 - Aviso de orçamento: o gatilho `budget_alerts_check` (tabela `transactions`) vê quando uma categoria com limite chega a 80% ou 100% no mês atual e chama a mesma função (`mode: "budget"`); a tabela `budget_alerts` guarda o que já foi avisado, para não repetir
-- Contas a vencer: todo dia às 9h07 (Brasília) o pg_cron chama a função (`mode: "due"`), que usa `due_push_reminders` para achar a fatura do cartão (mesma conta do app) e as despesas mensais que vencem daqui a 1, 2 ou 3 dias (a antecedência que cada pessoa escolheu; 2 por padrão)
+- Contas a vencer: todo dia às 9h07 ou 20h07 (Brasília) o pg_cron chama a função (`mode: "due"`), que usa `due_push_reminders` para achar a fatura do cartão (mesma conta do app) e as despesas mensais que vencem daqui a 1, 2 ou 3 dias (a antecedência que cada pessoa escolheu; 2 por padrão)
 - Preferências: a tabela `notification_prefs` guarda, por conta, quais avisos a pessoa quer; sem linha, tudo fica ligado. Os três envios respeitam a escolha (o teste manual sempre manda).
+- Horário: o resumo do mês e as contas a vencer saem às 9h ou às 20h (Brasília), conforme `notification_prefs.send_hour`. Há dois agendamentos de cada (`poupabem-resumo-mensal[-noite]`, `poupabem-contas-a-vencer[-noite]`) que mandam `hour` para a função. O aviso de orçamento sai na hora do lançamento.
 - `lib/store.ts`: acesso aos dados (Supabase ou navegador, com a mesma interface)
 - `lib/supabase.ts`: cliente Supabase
 - `supabase/migrations/`: estrutura do banco e políticas RLS

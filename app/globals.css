@@ -395,3 +395,4 @@ button.transaction-row:hover{background:#f6faf7}button.transaction-row:focus-vis
 @media(max-width:420px){.split-row{grid-template-columns:minmax(0,1fr) 96px 37px}}
 /* Modais altos (ex.: compra dividida no celular): o fundo rola; centralizado quando cabe. */
 .modal-backdrop{display:flex;overflow-y:auto;overscroll-behavior:contain}.modal-backdrop>*{margin:auto;flex-shrink:0}
+.nt-hours{flex-basis:auto}.nt-hours button small{font-weight:500;color:inherit;opacity:.75;font-size:10px;margin-left:2px}.nt-days button:disabled{opacity:.5;cursor:default}

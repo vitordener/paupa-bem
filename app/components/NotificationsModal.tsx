@@ -85,15 +85,15 @@ export default function NotificationsModal({ supabase, onClose }: { supabase: Su
         <p className="nt-lead">Escolha o que quer receber. A escolha vale para todos os seus aparelhos.</p>
         <div className="nt-prefs" aria-busy={!prefs}>
           <div className="nt-pref">
-            <span><b>Resumo do mês</b><small>Todo dia 1º, por volta das 9h, como foi o mês que acabou.</small></span>
+            <span><b>Resumo do mês</b><small>Todo dia 1º, por volta das {prefs?.sendHour ?? 9}h, como foi o mês que acabou.</small></span>
             <Switch label="Resumo do mês" on={!!prefs?.monthlySummary} disabled={!supabase || !prefs} onChange={v => changePrefs({ monthlySummary: v })} />
           </div>
           <div className="nt-pref">
-            <span><b>Orçamento</b><small>Quando uma categoria com limite chega a 80% e a 100% no mês.</small></span>
+            <span><b>Orçamento</b><small>Na hora do lançamento, quando uma categoria com limite chega a 80% e a 100% no mês.</small></span>
             <Switch label="Orçamento" on={!!prefs?.budget} disabled={!supabase || !prefs} onChange={v => changePrefs({ budget: v })} />
           </div>
           <div className="nt-pref">
-            <span><b>Contas a vencer</b><small>{daysText(prefs?.dueDays ?? 2)} da fatura do cartão e das despesas que repetem todo mês.</small></span>
+            <span><b>Contas a vencer</b><small>{daysText(prefs?.dueDays ?? 2)}, por volta das {prefs?.sendHour ?? 9}h, da fatura do cartão e das despesas que repetem todo mês.</small></span>
             <Switch label="Contas a vencer" on={!!prefs?.due} disabled={!supabase || !prefs} onChange={v => changePrefs({ due: v })} />
             {prefs?.due && (
               <div className="nt-days" role="radiogroup" aria-label="Avisar quantos dias antes">
@@ -108,6 +108,20 @@ export default function NotificationsModal({ supabase, onClose }: { supabase: Su
               </div>
             )}
           </div>
+          {(!prefs || prefs.monthlySummary || prefs.due) && (
+            <div className="nt-pref">
+              <span><b>Horário</b><small>Do resumo do mês e das contas a vencer.</small></span>
+              <div className="nt-days nt-hours" role="radiogroup" aria-label="Horário dos avisos">
+                {([[9, "Manhã", "9h"], [20, "Noite", "20h"]] as const).map(([h, label, time]) => (
+                  <button key={h} type="button" role="radio" aria-checked={(prefs?.sendHour ?? 9) === h} aria-label={`${label}, por volta das ${time}`}
+                    disabled={!supabase || !prefs} className={(prefs?.sendHour ?? 9) === h ? "selected" : ""}
+                    onClick={() => { if (prefs && prefs.sendHour !== h) changePrefs({ sendHour: h }); }}>
+                    {label} <small>{time}</small>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
         <p className="nt-saved" role="status">{saved}</p>
 
