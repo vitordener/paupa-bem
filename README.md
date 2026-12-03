@@ -41,6 +41,7 @@ No Render, as mesmas duas variáveis ficam em Environment. Como começam com `NE
 ## Estrutura
 - `app/page.tsx`: dashboard e cadastro de movimentações
 - `app/globals.css`: identidade visual responsiva
-- `app/components/AuthScreen.tsx`: tela de login e cadastro
+- `app/components/AuthScreen.tsx`: tela de login, cadastro e recuperação de senha
+- `app/components/CategoryBreakdown.tsx`: gastos por categoria do período
 - `lib/supabase.ts`: cliente Supabase
 - `supabase/migrations/`: estrutura do banco e políticas RLS

@@ -9,6 +9,7 @@ import {
 import type { Session } from "@supabase/supabase-js";
 import { authLinkError, hasSupabaseConfig, openedFromRecoveryLink, supabase } from "@/lib/supabase";
 import AuthScreen, { NewPasswordScreen } from "@/app/components/AuthScreen";
+import CategoryBreakdown from "@/app/components/CategoryBreakdown";
 
 type Transaction = {
   id: string;
@@ -155,6 +156,8 @@ export default function Home() {
   const [deleting, setDeleting] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [period, setPeriod] = useState<Period>(currentMonth);
+  // Categoria escolhida no gráfico de gastos (filtra a lista).
+  const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
   const userId = session?.user.id;
   const userEmail = session?.user.email ?? "";
 
@@ -219,10 +222,22 @@ export default function Home() {
     const upTo = period === ALL ? transactions : transactions.filter(t => t.date.slice(0, 7) <= period);
     return sumBy(upTo, "income") - sumBy(upTo, "expense");
   }, [transactions, period]);
-  const visible = inPeriod.filter(t => `${t.title} ${t.category}`.toLowerCase().includes(search.toLowerCase()));
+  const previousMonth = period === ALL ? null : shiftMonth(period, -1);
+  const inPreviousMonth = useMemo(
+    () => (previousMonth ? transactions.filter(t => t.date.startsWith(previousMonth)) : null),
+    [transactions, previousMonth],
+  );
+  const visible = inPeriod.filter(t =>
+    (!categoryFilter || (t.category === categoryFilter && t.kind === "expense")) &&
+    `${t.title} ${t.category}`.toLowerCase().includes(search.toLowerCase()));
 
   function changePeriod(next: Period) {
     setPeriod(next);
+    setShowAll(false);
+  }
+
+  function changeCategoryFilter(next: string | null) {
+    setCategoryFilter(next);
     setShowAll(false);
   }
 
@@ -384,11 +399,18 @@ export default function Home() {
           </div>
 
           <div className="section-grid">
-            <div className="panel transactions-panel"><div className="panel-heading"><div><h2>Movimentações</h2><p>{period === ALL ? "Todas as suas entradas e saídas." : `Entradas e saídas de ${monthLabel(period).toLowerCase()}.`}</p></div>{visible.length > 8 && <button type="button" className="text-button" onClick={() => setShowAll(v => !v)}>{showAll ? "Ver menos" : `Ver todas (${visible.length})`}</button>}</div>
-              <div className="table-tools"><div className="search-box"><Search size={16}/><input placeholder="Buscar movimentação..." value={search} onChange={e => setSearch(e.target.value)}/></div></div>
-              <div className="transaction-list">{!loaded ? <div className="empty">Carregando...</div> : visible.length === 0 ? <div className="empty">{transactions.length === 0 ? "Nenhuma movimentação ainda. Clique em \u201cNova movimentação\u201d para começar." : search ? "Nenhuma movimentação encontrada." : "Nenhuma movimentação neste mês."}</div> : listed.map(t => <button type="button" className="transaction-row" key={t.id} onClick={() => openEdit(t)} title="Editar ou excluir"><div className={`transaction-symbol ${t.kind}`} >{t.kind === "income" ? <ArrowDownLeft size={18}/> : <ArrowUpRight size={18}/>}</div><div className="transaction-info"><b>{t.title}</b><span>{t.category} · {new Date(`${t.date}T12:00:00`).toLocaleDateString("pt-BR")}</span></div><strong className={t.kind === "income" ? "amount-in" : "amount-out"}>{t.kind === "income" ? "+" : "−"} {money(t.amount)}</strong></button>)}</div>
+            <div className="panel transactions-panel"><div className="panel-heading"><div><h2>Movimentações{categoryFilter && <> · {categoryFilter}</>}</h2><p>{period === ALL ? "Todas as suas entradas e saídas." : `Entradas e saídas de ${monthLabel(period).toLowerCase()}.`}</p></div>{visible.length > 8 && <button type="button" className="text-button" onClick={() => setShowAll(v => !v)}>{showAll ? "Ver menos" : `Ver todas (${visible.length})`}</button>}</div>
+              <div className="table-tools">{categoryFilter && <button type="button" className="chip chip-active" onClick={() => changeCategoryFilter(null)} aria-label={`Remover filtro ${categoryFilter}`}>{categoryFilter} <X size={12}/></button>}<div className="search-box"><Search size={16}/><input placeholder="Buscar movimentação..." value={search} onChange={e => setSearch(e.target.value)}/></div></div>
+              <div className="transaction-list">{!loaded ? <div className="empty">Carregando...</div> : visible.length === 0 ? <div className="empty">{transactions.length === 0 ? "Nenhuma movimentação ainda. Clique em \u201cNova movimentação\u201d para começar." : search ? "Nenhuma movimentação encontrada." : categoryFilter ? `Nenhuma despesa de ${categoryFilter} neste período.` : "Nenhuma movimentação neste mês."}</div> : listed.map(t => <button type="button" className="transaction-row" key={t.id} onClick={() => openEdit(t)} title="Editar ou excluir"><div className={`transaction-symbol ${t.kind}`} >{t.kind === "income" ? <ArrowDownLeft size={18}/> : <ArrowUpRight size={18}/>}</div><div className="transaction-info"><b>{t.title}</b><span>{t.category} · {new Date(`${t.date}T12:00:00`).toLocaleDateString("pt-BR")}</span></div><strong className={t.kind === "income" ? "amount-in" : "amount-out"}>{t.kind === "income" ? "+" : "−"} {money(t.amount)}</strong></button>)}</div>
             </div>
-            <div className="panel side-panel"><div className="panel-heading"><div><h2>Organize seu dinheiro</h2><p>Pequenos passos fazem diferença.</p></div></div><div className="feature-tile"><div className="feature-icon"><Target size={20}/></div><div><b>Crie sua primeira meta</b><p>Planeje uma conquista e acompanhe seu progresso.</p></div><span>→</span></div><div className="feature-tile"><div className="feature-icon lilac"><Sparkles size={20}/></div><div><b>Leitura inteligente</b><p>Em breve: fotografe um comprovante e deixe a IA organizar os dados.</p></div><span>→</span></div><div className="tip-box"><Sparkles size={17}/><div><b>Dica PoupaBem</b><p>Registre suas despesas assim que acontecerem. Isso ajuda a manter seu orçamento atualizado.</p></div></div></div>
+            <CategoryBreakdown
+              items={inPeriod}
+              previousItems={inPreviousMonth}
+              previousLabel={previousMonth ? monthLabel(previousMonth).split(" de ")[0].toLowerCase() : ""}
+              periodLabel={period === ALL ? "Todo o período" : monthLabel(period)}
+              selected={categoryFilter}
+              onSelect={changeCategoryFilter}
+            />
           </div>
           <footer>© 2026 PoupaBem · Sua vida financeira mais leve.</footer>
         </div>

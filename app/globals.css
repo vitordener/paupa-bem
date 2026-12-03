@@ -33,3 +33,22 @@ button.transaction-row:hover{background:#f6faf7}button.transaction-row:focus-vis
 .big-number.negative{color:#ffb4a3}.accumulated{color:#fff;font-weight:700}
 .mobile-only{display:none}
 @media(max-width:760px){.mobile-only{display:grid}.period-bar{flex-wrap:wrap}.period-label{flex:1;min-width:0}.period-shortcuts{width:100%;justify-content:center}}
+.category-panel{display:flex;flex-direction:column}
+.category-total{color:var(--ink);font-weight:700}
+.category-list{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:4px}
+.category-row{width:100%;display:grid;gap:7px;border:0;background:transparent;text-align:left;padding:10px 8px;border-radius:9px;cursor:pointer;color:inherit;transition:background .12s,opacity .12s}
+.category-row:hover{background:#faf6f5}.category-row:focus-visible{outline:2px solid #78b99a;outline-offset:1px}
+.category-row.selected{background:#fdf1ee}.category-row.dimmed{opacity:.55}.category-row.dimmed:hover{opacity:1}
+.category-line{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.category-name{font-size:12px;font-weight:600;color:var(--ink);min-width:0;overflow-wrap:anywhere}
+.category-value{display:flex;align-items:baseline;gap:8px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.category-value b{font-size:12px;color:var(--ink)}.category-share{font-size:10px;color:#7c8983;min-width:28px;text-align:right}
+.category-track{display:block;height:10px;border-radius:5px;background:#fbe9e4;overflow:hidden}
+.category-fill{display:block;height:100%;border-radius:5px;background:#d4664f;transition:width .25s}
+.category-row:hover .category-fill,.category-row.selected .category-fill{background:#c4553f}
+.category-meta{display:block;font-size:10px;line-height:1.5;color:#7c8983}
+.category-meta svg{margin:0 2px 0 4px;vertical-align:-1px}
+.delta-up{color:#b4523f}.delta-down{color:#1d7a52}
+.category-hint{font-size:10px;color:#9aa49e;margin:12px 0 0;text-align:center}
+.table-tools .chip{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.panel-heading .chip{display:flex;align-items:center;gap:5px;white-space:nowrap}
