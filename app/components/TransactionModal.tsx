@@ -260,10 +260,8 @@ export default function TransactionModal({
   async function remove() {
     if (!editing) return;
     const whole = group && editing.split && onDeleteSplit;
-    const question = whole
-      ? `Excluir a compra "${editing.title}" inteira (${group.length} categorias)? Essa ação não pode ser desfeita.`
-      : `Excluir "${editing.title}"? Essa ação não pode ser desfeita.`;
-    if (!window.confirm(question)) return;
+    // Um lançamento só: exclui direto (dá para desfazer pelo aviso). Compra dividida: confirma antes.
+    if (whole && !window.confirm(`Excluir a compra "${editing.title}" inteira (${group.length} categorias)? Dá para desfazer logo depois.`)) return;
     setBusy("delete");
     setError("");
     try {
@@ -432,7 +430,7 @@ export default function TransactionModal({
           <p className="recurring-note"><CreditCard size={13} />
             <span>Parcela <b>{editing.installment.number} de {editing.installment.total}</b>. Alterar aqui muda só esta parcela.
               {onDeleteInstallments && <> <button type="button" className="link-button" disabled={!!busy} onClick={async () => {
-                if (!window.confirm(`Excluir as ${editing.installment!.total} parcelas de "${editing.title}"? Essa ação não pode ser desfeita.`)) return;
+                if (!window.confirm(`Excluir as ${editing.installment!.total} parcelas de "${editing.title}"? Dá para desfazer logo depois.`)) return;
                 setBusy("delete");
                 try { await onDeleteInstallments(editing.installment!.group); } catch (err) { setError(messageOf(err)); setBusy(""); }
               }}>Excluir todas as parcelas</button></>}

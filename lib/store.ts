@@ -20,6 +20,8 @@ export interface Store {
   /** Exclui todas as partes de uma compra dividida. */
   deleteSplit(group: string): Promise<void>;
   deleteTransaction(id: string): Promise<void>;
+  /** Desfaz uma exclusão: grava de volta os mesmos lançamentos (mesmo id, parcelas, divisão e comprovante). */
+  restoreTransactions(items: Transaction[]): Promise<Transaction[]>;
   /** Muda a categoria de vários lançamentos de uma vez. */
   recategorize(ids: string[], categoryId: string): Promise<void>;
   /** Importa vários lançamentos de uma vez (todos ou nenhum). */
@@ -81,6 +83,7 @@ export class StoreError extends Error {}
 const DUPLICATE = "Já existe uma categoria com esse nome.";
 const IN_USE = "Esta categoria tem lançamentos. Escolha para qual categoria movê-los.";
 const OFFLINE = "Não foi possível concluir agora. Verifique sua conexão e tente novamente.";
+const RESTORE_FAILED = "Não deu para desfazer: a categoria ou a conta foi excluída nesse meio-tempo.";
 const TOO_MANY_SEARCHES = "Você já tem 12 buscas salvas. Apague uma para salvar outra.";
 const RECEIPTS = "receipts";
 const RECEIPT_FAILED = "Não foi possível enviar a foto. Verifique a conexão e tente de novo.";
@@ -242,6 +245,20 @@ export function supabaseStore(supabase: SupabaseClient): Store {
     async deleteTransaction(id) {
       const { error } = await supabase.from("transactions").delete().eq("id", id);
       if (error) fail(error);
+    },
+
+    async restoreTransactions(items) {
+      const rows = items.map(t => ({
+        id: t.id, description: t.title, category_id: t.categoryId, date: t.date, amount: t.amount, type: t.kind,
+        recurring_id: t.recurringId, account_id: t.accountId, receipt_path: t.receipt, split_group: t.split ?? null,
+        installment_group: t.installment?.group ?? null, installment_number: t.installment?.number ?? null,
+        installment_total: t.installment?.total ?? null,
+      }));
+      // Um insert só: volta tudo ou nada.
+      const { data, error } = await supabase.from("transactions").insert(rows).select(TX_COLUMNS).returns<TransactionRow[]>();
+      if (error?.code === "23503" || error?.code === "P0001") throw new StoreError(RESTORE_FAILED);
+      if (error || !data) fail(error);
+      return data.map(fromRow);
     },
 
     async recategorize(ids, categoryId) {
@@ -557,6 +574,15 @@ export function localStore(): Store {
       const d = read();
       d.transactions = d.transactions.filter(t => t.id !== id);
       write();
+    },
+    async restoreTransactions(items) {
+      const d = read();
+      if (items.some(t => !d.categories.some(c => c.id === t.categoryId))) throw new StoreError(RESTORE_FAILED);
+      const ids = new Set(items.map(t => t.id));
+      const back = items.map(t => ({ ...t, accountId: t.accountId && d.accounts.some(a => a.id === t.accountId) ? t.accountId : null }));
+      d.transactions = [...back, ...d.transactions.filter(t => !ids.has(t.id))];
+      write();
+      return back.map(t => ({ ...t }));
     },
     async recategorize(ids, categoryId) {
       const d = read();

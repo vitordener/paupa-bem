@@ -1029,4 +1029,27 @@ html[data-theme="dark"] .saved-chip.active {
 html[data-theme="dark"] .saved-chip.active button:first-child {
     color: var(--green)
 }
+html[data-theme="dark"] .undo-toast {
+    background: #b6e5d0;
+    color: #1e1e1e
+}
+html[data-theme="dark"] .undo-toast.has-error {
+    background: #ffae9c
+}
+html[data-theme="dark"] .undo-button {
+    background: #1e1e1e1f;
+    color: #204230
+}
+html[data-theme="dark"] .undo-button:hover {
+    background: #1e1e1e33
+}
+html[data-theme="dark"] .undo-close {
+    color: #35473f
+}
+html[data-theme="dark"] .undo-close:hover {
+    background: #1e1e1e1a
+}
+html[data-theme="dark"] .undo-bar {
+    background: #005a35
+}
 html[data-theme="dark"]{--bg:#121413}

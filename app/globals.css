@@ -403,3 +403,16 @@ button.transaction-row:hover{background:#f6faf7}button.transaction-row:focus-vis
 .saved-chip.active{background:#edf7f1;border-color:#bfe0cd}.saved-chip.active button:first-child{color:var(--green);font-weight:700}
 .save-search{display:inline-flex;align-items:center;gap:4px}.save-search:disabled{opacity:.5;cursor:default}
 .saved-error{margin:0;padding:4px 9px}
+/* Aviso de desfazer exclusão */
+.undo-toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:20;width:min(calc(100% - 32px),440px);display:flex;align-items:center;gap:10px;background:#123e2e;color:#fff;border-radius:12px;padding:12px 10px 12px 15px;box-shadow:0 12px 32px #071d1440;overflow:hidden;animation:undo-in .18s ease-out}
+.undo-toast.has-error{background:#7a2e20}
+.undo-text{flex:1;min-width:0;font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+.undo-button{display:flex;align-items:center;gap:6px;border:0;border-radius:8px;background:#ffffff1f;color:#bce8ce;font-size:12px;font-weight:700;padding:8px 11px;white-space:nowrap}
+.undo-button:hover{background:#ffffff33}.undo-button:disabled{opacity:.7;cursor:default}
+.undo-close{border:0;background:transparent;color:#c2d9ce;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;flex-shrink:0}
+.undo-close:hover{background:#ffffff1a}
+.undo-bar{position:absolute;left:0;bottom:0;height:3px;width:100%;background:#8be0b3;transform-origin:left;animation:undo-bar linear forwards}
+@keyframes undo-in{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes undo-bar{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+@media(max-width:760px){.undo-toast{bottom:calc(84px + env(safe-area-inset-bottom))}}
+@media(prefers-reduced-motion:reduce){.undo-toast{animation:none}.undo-bar{display:none}}

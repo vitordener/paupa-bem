@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarRange, ChevronLeft, ChevronRight, Download, FileText, SlidersHorizontal, Home as HomeIcon, Paperclip, Bell, FileUp,
   Landmark, LayoutDashboard, LogOut, PiggyBank, Plus, Repeat, Search, Sparkles, Split, Star, Tags, TrendingUp, Wallet, X,
@@ -35,6 +35,7 @@ import GoalsPanel from "@/app/components/GoalsPanel";
 import GoalForm from "@/app/components/GoalForm";
 import GoalDetail from "@/app/components/GoalDetail";
 import TransactionModal from "@/app/components/TransactionModal";
+import UndoToast from "@/app/components/UndoToast";
 import { matchSearch, parseSearch } from "@/lib/search";
 
 type ListItem = { type: "tx"; t: Transaction } | { type: "tr"; tr: Transfer };
@@ -70,6 +71,10 @@ export default function Home() {
   const [report, setReport] = useState(false);
   const [importRules, setImportRules] = useState<ImportRule[]>([]);
   const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
+  // Última exclusão, que ainda dá para desfazer.
+  const [undo, setUndo] = useState<{ key: number; message: string; items: Transaction[] } | null>(null);
+  const undoRef = useRef(undo);
+  const txRef = useRef<Transaction[]>([]);
   const [searchError, setSearchError] = useState("");
   const [filters, setFilters] = useState<ListFilters>(NO_FILTERS);
   const [showFilters, setShowFilters] = useState(false);
@@ -289,6 +294,38 @@ export default function Home() {
     }
   }
 
+  useEffect(() => { txRef.current = transactions; }, [transactions]);
+
+  /** O aviso de desfazer acabou: agora sim apaga as fotos que ficaram sem lançamento. */
+  function finishUndo(entry: { items: Transaction[] } | null) {
+    if (entry) releaseReceipts(entry.items.map(t => t.receipt), txRef.current);
+  }
+
+  function offerUndo(message: string, items: Transaction[]) {
+    finishUndo(undoRef.current);
+    const next = { key: Date.now(), message, items };
+    undoRef.current = next;
+    setUndo(next);
+  }
+
+  function dismissUndo() {
+    finishUndo(undoRef.current);
+    undoRef.current = null;
+    setUndo(null);
+  }
+
+  async function restoreDeleted() {
+    const entry = undoRef.current;
+    if (!entry) return;
+    const back = await store.restoreTransactions(entry.items);
+    const ids = new Set(back.map(t => t.id));
+    undoRef.current = null;
+    setUndo(null);
+    setTransactions(prev => [...back, ...prev.filter(t => !ids.has(t.id))].sort(byDateDesc));
+  }
+
+  const shortTitle = (title: string) => (title.length > 40 ? `${title.slice(0, 39)}…` : title);
+
   async function saveTransaction(input: TransactionInput) {
     const previous = input.id ? transactions.find(t => t.id === input.id) : undefined;
     const saved = await store.saveTransaction(input);
@@ -368,15 +405,17 @@ export default function Home() {
 
   async function deleteSplit(group: string) {
     await store.deleteSplit(group);
+    const removed = transactions.filter(t => t.split === group);
     setTransactions(prev => prev.filter(t => t.split !== group));
-    releaseReceipts(transactions.filter(t => t.split === group).map(t => t.receipt), transactions.filter(t => t.split !== group));
+    offerUndo(`Compra “${shortTitle(removed[0]?.title ?? "")}” excluída.`, removed);
     setForm(null);
   }
 
   async function deleteInstallments(group: string) {
     await store.deleteInstallments(group);
+    const removed = transactions.filter(t => t.installment?.group === group);
     setTransactions(prev => prev.filter(t => t.installment?.group !== group));
-    releaseReceipts(transactions.filter(t => t.installment?.group === group).map(t => t.receipt), transactions.filter(t => t.installment?.group !== group));
+    offerUndo(`${removed.length} parcelas de “${shortTitle(removed[0]?.title ?? "")}” excluídas.`, removed);
     setForm(null);
   }
 
@@ -409,7 +448,7 @@ export default function Home() {
   async function deleteTransaction(t: Transaction) {
     await store.deleteTransaction(t.id);
     setTransactions(prev => prev.filter(x => x.id !== t.id));
-    releaseReceipts([t.receipt], transactions.filter(x => x.id !== t.id));
+    offerUndo(`“${shortTitle(t.title)}” excluído.`, [t]);
     setForm(null);
   }
 
@@ -716,6 +755,7 @@ export default function Home() {
       {importing && <ImportModal accounts={accounts} categories={categories} transactions={transactions} defaultAccountId={accountFilter}
         rules={importRules} onSaveRule={saveImportRule} onDeleteRule={deleteImportRule} onRecategorize={recategorize}
         onImport={importTransactions} onClose={() => setImporting(false)} />}
+      {undo && <UndoToast key={undo.key} message={undo.message} seconds={7} onUndo={restoreDeleted} onDismiss={dismissUndo} />}
       {notifications && <NotificationsModal supabase={supabase} onClose={() => setNotifications(false)} />}
       {form && (
         <TransactionModal
