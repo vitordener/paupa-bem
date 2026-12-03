@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowDownLeft, ArrowUpRight, Bell, Trash2, CalendarDays, ChevronDown, CircleHelp,
+  ArrowDownLeft, ArrowUpRight, Bell, ChevronLeft, ChevronRight, Trash2, ChevronDown, CircleHelp,
   CreditCard, FileText, LayoutDashboard, LogOut, Plus, Search, Settings,
   Sparkles, Target, TrendingUp, Wallet, X
 } from "lucide-react";
@@ -84,18 +84,42 @@ const fromRow = (row: TransactionRow): Transaction => ({
   kind: row.type,
 });
 
+/** Busca todos os lançamentos do usuário, em páginas de 1000 (limite por requisição do Supabase). */
 async function fetchTransactions(): Promise<Transaction[] | null> {
   if (!supabase) return null;
-  const { data, error } = await supabase
-    .from("transactions")
-    .select(SELECT_COLUMNS)
-    .order("date", { ascending: false })
-    .order("created_at", { ascending: false })
-    .limit(100)
-    .returns<TransactionRow[]>();
-  if (error || !data) return null;
-  return data.map(fromRow);
+  const PAGE = 1000;
+  const all: Transaction[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from("transactions")
+      .select(SELECT_COLUMNS)
+      .order("date", { ascending: false })
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, from + PAGE - 1)
+      .returns<TransactionRow[]>();
+    if (error || !data) return null;
+    all.push(...data.map(fromRow));
+    if (data.length < PAGE) return all;
+  }
 }
+
+/** Mês no formato AAAA-MM. "all" = todo o período. */
+type Period = string;
+const ALL = "all";
+const currentMonth = () => todayLocal().slice(0, 7);
+function shiftMonth(month: string, delta: number) {
+  const [y, m] = month.split("-").map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+function monthLabel(month: string) {
+  const [y, m] = month.split("-").map(Number);
+  const name = new Date(y, m - 1, 1).toLocaleDateString("pt-BR", { month: "long" });
+  return `${name[0].toUpperCase()}${name.slice(1)} de ${y}`;
+}
+const sumBy = (list: Transaction[], kind: Transaction["kind"]) =>
+  list.filter(t => t.kind === kind).reduce((s, t) => s + t.amount, 0);
 
 function greetingFor(date: Date) {
   const h = date.getHours();
@@ -130,6 +154,7 @@ export default function Home() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  const [period, setPeriod] = useState<Period>(currentMonth);
   const userId = session?.user.id;
   const userEmail = session?.user.email ?? "";
 
@@ -181,10 +206,25 @@ export default function Home() {
     if (loaded && !hasSupabaseConfig) localStorage.setItem("poupabem-transactions", JSON.stringify(transactions));
   }, [transactions, loaded]);
 
-  const income = useMemo(() => transactions.filter(t => t.kind === "income").reduce((s, t) => s + t.amount, 0), [transactions]);
-  const expenses = useMemo(() => transactions.filter(t => t.kind === "expense").reduce((s, t) => s + t.amount, 0), [transactions]);
+  // Lançamentos do período escolhido (mês ou tudo).
+  const inPeriod = useMemo(
+    () => (period === ALL ? transactions : transactions.filter(t => t.date.startsWith(period))),
+    [transactions, period],
+  );
+  const income = useMemo(() => sumBy(inPeriod, "income"), [inPeriod]);
+  const expenses = useMemo(() => sumBy(inPeriod, "expense"), [inPeriod]);
   const balance = income - expenses;
-  const visible = transactions.filter(t => `${t.title} ${t.category}`.toLowerCase().includes(search.toLowerCase()));
+  // Saldo acumulado de tudo até o fim do mês escolhido.
+  const accumulated = useMemo(() => {
+    const upTo = period === ALL ? transactions : transactions.filter(t => t.date.slice(0, 7) <= period);
+    return sumBy(upTo, "income") - sumBy(upTo, "expense");
+  }, [transactions, period]);
+  const visible = inPeriod.filter(t => `${t.title} ${t.category}`.toLowerCase().includes(search.toLowerCase()));
+
+  function changePeriod(next: Period) {
+    setPeriod(next);
+    setShowAll(false);
+  }
 
   async function saveTransaction(e: React.FormEvent) {
     e.preventDefault();
@@ -212,6 +252,8 @@ export default function Home() {
       const saved: Transaction = { id: editingId ?? crypto.randomUUID(), ...fields };
       setTransactions(prev => [saved, ...prev.filter(t => t.id !== saved.id)].sort(byDateDesc));
     }
+    // Se o lançamento caiu em outro mês, mostra esse mês para a pessoa ver o que salvou.
+    if (period !== ALL && !fields.date.startsWith(period)) changePeriod(fields.date.slice(0, 7));
     hideModal();
   }
 
@@ -238,7 +280,7 @@ export default function Home() {
     setCategory(EXPENSE_CATEGORIES[0]);
     setTitle("");
     setAmount("");
-    setDate(todayLocal());
+    setDate(period === ALL || period === currentMonth() ? todayLocal() : `${period}-01`);
     setFormError("");
     setModalOpen(true);
   }
@@ -313,7 +355,7 @@ export default function Home() {
       <section className="main-area">
         <header className="topbar">
           <div className="breadcrumb">Workspace <span>/</span> <b>Visão geral</b></div>
-          <div className="top-actions"><button className="icon-button" aria-label="Notificações"><Bell size={18}/></button><div className="top-avatar">{initial}</div></div>
+          <div className="top-actions"><button className="icon-button" aria-label="Notificações"><Bell size={18}/></button><div className="top-avatar">{initial}</div>{supabase && <button type="button" className="icon-button mobile-only" aria-label="Sair" onClick={signOut}><LogOut size={17}/></button>}</div>
         </header>
         <div className="content">
           <div className="welcome-row"><div><div className="eyebrow">{weekdayLine}</div><h1>{greeting}! 👋</h1><p>Aqui está o resumo da sua vida financeira.</p></div><button className="primary-button" onClick={openNew}><Plus size={18}/> Nova movimentação</button></div>
@@ -322,17 +364,29 @@ export default function Home() {
           {loadError && <p className="form-error" role="alert">{loadError}</p>}
           {passwordChanged && <div className="notice"><Sparkles size={17}/><span><b>Senha alterada!</b> Use a nova senha no próximo login.</span><button type="button" className="link-button notice-close" onClick={() => setPasswordChanged(false)} aria-label="Fechar aviso"><X size={15}/></button></div>}
 
+          <div className="period-bar" role="group" aria-label="Período">
+            <button type="button" className="icon-button" aria-label="Mês anterior"
+              onClick={() => changePeriod(shiftMonth(period === ALL ? currentMonth() : period, -1))}><ChevronLeft size={18}/></button>
+            <div className="period-label"><span className="eyebrow">PERÍODO</span><b>{period === ALL ? "Todo o período" : monthLabel(period)}</b></div>
+            <button type="button" className="icon-button" aria-label="Próximo mês"
+              onClick={() => changePeriod(shiftMonth(period === ALL ? currentMonth() : period, 1))}><ChevronRight size={18}/></button>
+            <div className="period-shortcuts">
+              {period !== currentMonth() && <button type="button" className="chip" onClick={() => changePeriod(currentMonth())}>Mês atual</button>}
+              <button type="button" className={`chip${period === ALL ? " chip-active" : ""}`} onClick={() => changePeriod(period === ALL ? currentMonth() : ALL)}>Todo o período</button>
+            </div>
+          </div>
+
           <div className="summary-grid">
-            <div className="summary-card balance-card"><div className="card-top"><span>Saldo do período</span><span className="round-icon"><Wallet size={17}/></span></div><div className="big-number">{money(balance)}</div><div className="card-foot"><span className="positive"><TrendingUp size={14}/> Saldo acumulado</span><span className="muted">desde o início</span></div></div>
+            <div className="summary-card balance-card"><div className="card-top"><span>{period === ALL ? "Saldo total" : "Saldo do mês"}</span><span className="round-icon"><Wallet size={17}/></span></div><div className={`big-number${balance < 0 ? " negative" : ""}`}>{money(balance)}</div><div className="card-foot">{period === ALL ? <span className="muted">Receitas menos despesas, desde o início</span> : <><span className="positive"><TrendingUp size={14}/> Acumulado</span><span className="accumulated">{money(accumulated)}</span><span className="muted">até o fim do mês</span></>}</div></div>
             <div className="summary-card"><div className="card-top"><span>Receitas</span><span className="round-icon green"><ArrowDownLeft size={17}/></span></div><div className="metric">{money(income)}</div><div className="card-foot"><span className="positive">Entradas registradas</span></div></div>
             <div className="summary-card"><div className="card-top"><span>Despesas</span><span className="round-icon coral"><ArrowUpRight size={17}/></span></div><div className="metric">{money(expenses)}</div><div className="card-foot"><span className="muted">Saídas registradas</span></div></div>
-            <div className="summary-card"><div className="card-top"><span>Movimentações</span><span className="round-icon purple"><FileText size={17}/></span></div><div className="metric">{transactions.length}</div><div className="card-foot"><span className="muted">Lançamentos no histórico</span></div></div>
+            <div className="summary-card"><div className="card-top"><span>Movimentações</span><span className="round-icon purple"><FileText size={17}/></span></div><div className="metric">{inPeriod.length}</div><div className="card-foot"><span className="muted">{period === ALL ? "Lançamentos no histórico" : "Lançamentos no mês"}</span></div></div>
           </div>
 
           <div className="section-grid">
-            <div className="panel transactions-panel"><div className="panel-heading"><div><h2>Movimentações recentes</h2><p>Acompanhe suas últimas entradas e saídas.</p></div>{visible.length > 8 && <button type="button" className="text-button" onClick={() => setShowAll(v => !v)}>{showAll ? "Ver menos" : `Ver todas (${visible.length})`}</button>}</div>
-              <div className="table-tools"><div className="search-box"><Search size={16}/><input placeholder="Buscar movimentação..." value={search} onChange={e => setSearch(e.target.value)}/></div><button className="filter-button"><CalendarDays size={15}/> Período</button></div>
-              <div className="transaction-list">{!loaded ? <div className="empty">Carregando...</div> : visible.length === 0 ? <div className="empty">{transactions.length === 0 ? "Nenhuma movimentação ainda. Clique em \u201cNova movimentação\u201d para começar." : "Nenhuma movimentação encontrada."}</div> : listed.map(t => <button type="button" className="transaction-row" key={t.id} onClick={() => openEdit(t)} title="Editar ou excluir"><div className={`transaction-symbol ${t.kind}`} >{t.kind === "income" ? <ArrowDownLeft size={18}/> : <ArrowUpRight size={18}/>}</div><div className="transaction-info"><b>{t.title}</b><span>{t.category} · {new Date(`${t.date}T12:00:00`).toLocaleDateString("pt-BR")}</span></div><strong className={t.kind === "income" ? "amount-in" : "amount-out"}>{t.kind === "income" ? "+" : "−"} {money(t.amount)}</strong></button>)}</div>
+            <div className="panel transactions-panel"><div className="panel-heading"><div><h2>Movimentações</h2><p>{period === ALL ? "Todas as suas entradas e saídas." : `Entradas e saídas de ${monthLabel(period).toLowerCase()}.`}</p></div>{visible.length > 8 && <button type="button" className="text-button" onClick={() => setShowAll(v => !v)}>{showAll ? "Ver menos" : `Ver todas (${visible.length})`}</button>}</div>
+              <div className="table-tools"><div className="search-box"><Search size={16}/><input placeholder="Buscar movimentação..." value={search} onChange={e => setSearch(e.target.value)}/></div></div>
+              <div className="transaction-list">{!loaded ? <div className="empty">Carregando...</div> : visible.length === 0 ? <div className="empty">{transactions.length === 0 ? "Nenhuma movimentação ainda. Clique em \u201cNova movimentação\u201d para começar." : search ? "Nenhuma movimentação encontrada." : "Nenhuma movimentação neste mês."}</div> : listed.map(t => <button type="button" className="transaction-row" key={t.id} onClick={() => openEdit(t)} title="Editar ou excluir"><div className={`transaction-symbol ${t.kind}`} >{t.kind === "income" ? <ArrowDownLeft size={18}/> : <ArrowUpRight size={18}/>}</div><div className="transaction-info"><b>{t.title}</b><span>{t.category} · {new Date(`${t.date}T12:00:00`).toLocaleDateString("pt-BR")}</span></div><strong className={t.kind === "income" ? "amount-in" : "amount-out"}>{t.kind === "income" ? "+" : "−"} {money(t.amount)}</strong></button>)}</div>
             </div>
             <div className="panel side-panel"><div className="panel-heading"><div><h2>Organize seu dinheiro</h2><p>Pequenos passos fazem diferença.</p></div></div><div className="feature-tile"><div className="feature-icon"><Target size={20}/></div><div><b>Crie sua primeira meta</b><p>Planeje uma conquista e acompanhe seu progresso.</p></div><span>→</span></div><div className="feature-tile"><div className="feature-icon lilac"><Sparkles size={20}/></div><div><b>Leitura inteligente</b><p>Em breve: fotografe um comprovante e deixe a IA organizar os dados.</p></div><span>→</span></div><div className="tip-box"><Sparkles size={17}/><div><b>Dica PoupaBem</b><p>Registre suas despesas assim que acontecerem. Isso ajuda a manter seu orçamento atualizado.</p></div></div></div>
           </div>
