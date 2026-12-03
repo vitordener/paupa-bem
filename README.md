@@ -33,7 +33,6 @@ No Render, as mesmas duas variáveis ficam em Environment. Como começam com `NE
 
 ## Próximas etapas
 - Contas/carteiras e saldo inicial.
-- Categorias editáveis.
 - Cartões e faturas.
 - Upload privado de comprovantes e leitura por IA, sempre com confirmação do usuário.
 - Testes, backup e publicação.
@@ -43,5 +42,9 @@ No Render, as mesmas duas variáveis ficam em Environment. Como começam com `NE
 - `app/globals.css`: identidade visual responsiva
 - `app/components/AuthScreen.tsx`: tela de login, cadastro e recuperação de senha
 - `app/components/CategoryBreakdown.tsx`: gastos por categoria do período
+- `app/components/CategoryManager.tsx`: criar, renomear e excluir categorias
+- `app/components/TransactionModal.tsx`: formulário de lançamento
+- `lib/finance.ts`: tipos e cálculos (valores, datas, períodos)
+- `lib/store.ts`: acesso aos dados (Supabase ou navegador, com a mesma interface)
 - `lib/supabase.ts`: cliente Supabase
 - `supabase/migrations/`: estrutura do banco e políticas RLS

@@ -1,10 +1,10 @@
 "use client";
 
-import { ArrowDown, ArrowUp, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Settings2, X } from "lucide-react";
 
-type Item = { category: string; amount: number; kind: "income" | "expense" };
+type Item = { categoryId: string; amount: number; kind: "income" | "expense" };
 
-type Row = { category: string; amount: number; count: number; share: number; previous: number | null };
+type Row = { id: string; category: string; amount: number; count: number; share: number; previous: number | null };
 
 const money = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const pct = (value: number) => `${Math.round(value * 100)}%`;
@@ -13,10 +13,10 @@ function groupExpenses(items: Item[]) {
   const map = new Map<string, { amount: number; count: number }>();
   for (const t of items) {
     if (t.kind !== "expense") continue;
-    const cur = map.get(t.category) ?? { amount: 0, count: 0 };
+    const cur = map.get(t.categoryId) ?? { amount: 0, count: 0 };
     cur.amount += t.amount;
     cur.count += 1;
-    map.set(t.category, cur);
+    map.set(t.categoryId, cur);
   }
   return map;
 }
@@ -27,15 +27,19 @@ function groupExpenses(items: Item[]) {
  * Todos os valores ficam escritos na linha; nada depende de passar o mouse.
  */
 export default function CategoryBreakdown({
-  items, previousItems, previousLabel, periodLabel, selected, onSelect,
+  items, previousItems, previousLabel, periodLabel, names, selected, onSelect, onManage,
 }: {
   items: Item[];
+  /** Nome de cada categoria, pelo id. */
+  names: Map<string, string>;
+  onManage: () => void;
   /** Lançamentos do mês anterior, para comparação. null quando o período é "todo o período". */
   previousItems: Item[] | null;
   previousLabel: string;
   periodLabel: string;
+  /** Id da categoria selecionada. */
   selected: string | null;
-  onSelect: (category: string | null) => void;
+  onSelect: (categoryId: string | null) => void;
 }) {
   const current = groupExpenses(items);
   // Sem nenhum gasto no mês anterior (ex.: primeiro mês de uso) a comparação não diz nada: omitimos.
@@ -43,12 +47,13 @@ export default function CategoryBreakdown({
   const previous = previousMap && previousMap.size > 0 ? previousMap : null;
   const total = [...current.values()].reduce((s, v) => s + v.amount, 0);
   const rows: Row[] = [...current.entries()]
-    .map(([category, v]) => ({
-      category,
+    .map(([id, v]) => ({
+      id,
+      category: names.get(id) ?? "Sem categoria",
       amount: v.amount,
       count: v.count,
       share: total > 0 ? v.amount / total : 0,
-      previous: previous ? previous.get(category)?.amount ?? 0 : null,
+      previous: previous ? previous.get(id)?.amount ?? 0 : null,
     }))
     .sort((a, b) => b.amount - a.amount || a.category.localeCompare(b.category));
 
@@ -59,11 +64,14 @@ export default function CategoryBreakdown({
           <h2>Gastos por categoria</h2>
           <p>{periodLabel}{total > 0 && <> · total <b className="category-total">{money(total)}</b></>}</p>
         </div>
-        {selected && (
-          <button type="button" className="chip chip-active" onClick={() => onSelect(null)} aria-label={`Remover filtro ${selected}`}>
-            {selected} <X size={12} />
-          </button>
-        )}
+        <div className="panel-actions">
+          {selected && (
+            <button type="button" className="chip chip-active" onClick={() => onSelect(null)} aria-label={`Remover filtro ${names.get(selected) ?? ""}`}>
+              {names.get(selected)} <X size={12} />
+            </button>
+          )}
+          <button type="button" className="chip" onClick={onManage}><Settings2 size={12} /> Gerenciar</button>
+        </div>
       </div>
 
       {rows.length === 0 ? (
@@ -73,14 +81,14 @@ export default function CategoryBreakdown({
           <ul className="category-list">
             {rows.map(r => {
               const delta = r.previous && r.previous > 0 ? (r.amount - r.previous) / r.previous : null;
-              const isSelected = selected === r.category;
+              const isSelected = selected === r.id;
               return (
-                <li key={r.category}>
+                <li key={r.id}>
                   <button
                     type="button"
                     className={`category-row${isSelected ? " selected" : ""}${selected && !isSelected ? " dimmed" : ""}`}
                     aria-pressed={isSelected}
-                    onClick={() => onSelect(isSelected ? null : r.category)}
+                    onClick={() => onSelect(isSelected ? null : r.id)}
                     title={isSelected ? "Mostrar todas as categorias" : `Ver só os lançamentos de ${r.category}`}
                   >
                     <span className="category-line">
