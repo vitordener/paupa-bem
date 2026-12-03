@@ -241,3 +241,46 @@ export function greetingFor(date: Date) {
   if (h < 18) return "Boa tarde";
   return "Boa noite";
 }
+
+// ---- Evolução mês a mês ----
+
+export type MonthPoint = { month: string; income: number; expense: number; net: number; balance: number };
+
+/**
+ * Até `maxMonths` meses terminando em `endMonth`, começando no primeiro mês com lançamentos.
+ * `balance` = receitas − despesas acumuladas desde o início até o fim do mês.
+ */
+export function monthlySeries(transactions: Transaction[], endMonth: string, maxMonths = 12): MonthPoint[] {
+  if (transactions.length === 0) return [];
+  const first = transactions.reduce((min, t) => (t.date < min ? t.date : min), transactions[0].date).slice(0, 7);
+  let start = shiftMonth(endMonth, -(maxMonths - 1));
+  if (first > start) start = first;
+  if (start > endMonth) return [];
+  const byMonth = new Map<string, { income: number; expense: number }>();
+  let before = 0;
+  for (const t of transactions) {
+    const m = t.date.slice(0, 7);
+    const v = t.kind === "income" ? t.amount : -t.amount;
+    if (m < start) { before += v; continue; }
+    if (m > endMonth) continue;
+    const e = byMonth.get(m) ?? { income: 0, expense: 0 };
+    if (t.kind === "income") e.income += t.amount; else e.expense += t.amount;
+    byMonth.set(m, e);
+  }
+  const out: MonthPoint[] = [];
+  let balance = before;
+  for (let m = start; m <= endMonth; m = shiftMonth(m, 1)) {
+    const e = byMonth.get(m) ?? { income: 0, expense: 0 };
+    const net = e.income - e.expense;
+    balance += net;
+    const r = (v: number) => Math.round(v * 100) / 100;
+    out.push({ month: m, income: r(e.income), expense: r(e.expense), net: r(net), balance: r(balance) });
+  }
+  return out;
+}
+
+/** "dez/26" */
+export function tinyMonth(month: string) {
+  const [y, m] = month.split("-").map(Number);
+  return `${new Date(y, m - 1, 1).toLocaleDateString("pt-BR", { month: "short" }).replace(".", "")}/${String(y).slice(2)}`;
+}

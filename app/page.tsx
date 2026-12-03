@@ -21,6 +21,7 @@ import RecurringManager from "@/app/components/RecurringManager";
 import UpcomingPanel from "@/app/components/UpcomingPanel";
 import AccountsPanel from "@/app/components/AccountsPanel";
 import AccountManager from "@/app/components/AccountManager";
+import EvolutionChart from "@/app/components/EvolutionChart";
 import TransferModal from "@/app/components/TransferModal";
 import GoalsPanel from "@/app/components/GoalsPanel";
 import GoalForm from "@/app/components/GoalForm";
@@ -334,6 +335,10 @@ export default function Home() {
   const daysLeft = isCurrentMonth && now
     ? new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate()
     : null;
+  // O gráfico termina no mês atual, a não ser que o mês aberto esteja no futuro ou mais de 11 meses atrás.
+  const thisMonth = currentMonth();
+  const chartEnd = period === ALL ? thisMonth
+    : period > thisMonth || period < shiftMonth(thisMonth, -11) ? period : thisMonth;
   const newTransactionDate = period === ALL || period === currentMonth() ? todayLocal() : `${period}-01`;
 
   if (supabase && !authReady) return <main className="auth-shell"><div className="loading">Carregando...</div></main>;
@@ -400,6 +405,15 @@ export default function Home() {
             <div className="summary-card"><div className="card-top"><span>Despesas</span><span className="round-icon coral"><ArrowUpRight size={17}/></span></div><div className="metric">{money(expenses)}</div><div className="card-foot"><span className="muted">Saídas registradas</span></div></div>
             <div className="summary-card"><div className="card-top"><span>Movimentações</span><span className="round-icon purple"><FileText size={17}/></span></div><div className="metric">{inPeriod.length}</div><div className="card-foot"><span className="muted">{period === ALL ? "Lançamentos no histórico" : "Lançamentos no mês"}</span></div></div>
           </div>
+
+          {loaded && !loadError && transactions.length > 0 && (
+            <EvolutionChart
+              transactions={transactions}
+              endMonth={chartEnd}
+              selectedMonth={period === ALL ? null : period}
+              onSelectMonth={m => changePeriod(m)}
+            />
+          )}
 
           <div className="section-grid">
             <div className="panel transactions-panel">
