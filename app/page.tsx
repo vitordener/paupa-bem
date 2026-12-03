@@ -21,6 +21,7 @@ import RecurringManager from "@/app/components/RecurringManager";
 import UpcomingPanel from "@/app/components/UpcomingPanel";
 import AccountsPanel from "@/app/components/AccountsPanel";
 import AccountManager from "@/app/components/AccountManager";
+import ThemeToggle from "@/app/components/ThemeToggle";
 import InstallPrompt from "@/app/components/InstallPrompt";
 import EvolutionChart from "@/app/components/EvolutionChart";
 import TransferModal from "@/app/components/TransferModal";
@@ -399,7 +400,7 @@ export default function Home() {
       <section className="main-area">
         <header className="topbar">
           <div className="breadcrumb"><b>Visão geral</b></div>
-          <div className="top-actions"><div className="top-avatar" title={userEmail}>{initial}</div>{supabase && <button type="button" className="icon-button mobile-only" aria-label="Sair" onClick={signOut}><LogOut size={17}/></button>}</div>
+          <div className="top-actions"><ThemeToggle /><div className="top-avatar" title={userEmail}>{initial}</div>{supabase && <button type="button" className="icon-button mobile-only" aria-label="Sair" onClick={signOut}><LogOut size={17}/></button>}</div>
         </header>
         <div className="content">
           <div className="welcome-row"><div><div className="eyebrow">{weekdayLine}</div><h1>{greeting}! 👋</h1><p>Aqui está o resumo da sua vida financeira.</p></div><button className="primary-button" onClick={() => setForm("new")} disabled={!loaded || !!loadError}><Plus size={18}/> Nova movimentação</button></div>

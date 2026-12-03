@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import "./dark.css";
 import PwaSetup from "@/app/components/PwaSetup";
+import { themeInitScript } from "@/app/components/ThemeToggle";
 
 export const metadata: Metadata = {
   title: "PoupaBem — Sua vida financeira mais leve",
@@ -19,7 +21,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="pt-BR">
+    <html lang="pt-BR" suppressHydrationWarning>
+      <head>
+        {/* Aplica o tema salvo antes de desenhar a página. */}
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
       <body>
         {children}
         <PwaSetup />

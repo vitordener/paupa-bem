@@ -5,8 +5,8 @@ import { money, monthLabel, monthlySeries, tinyMonth, type MonthPoint, type Tran
 
 type View = "balance" | "net";
 
-const GREEN = "#16845a"; // saldo e sobra positiva (mesmo verde das receitas no app)
-const CORAL = "#d4664f"; // sobra negativa (mesmo coral das despesas)
+const GREEN = "var(--series-green)"; // saldo e sobra positiva (mesmo verde das receitas no app)
+const CORAL = "var(--series-coral)"; // sobra negativa (mesmo coral das despesas)
 const M = { top: 14, right: 18, bottom: 28, left: 58 };
 const HEIGHT = 230;
 
@@ -154,17 +154,17 @@ export default function EvolutionChart({
 
             {view === "balance" ? (
               <>
-                <path d={area} fill={GREEN} opacity={0.1} />
-                <path d={line} fill="none" stroke={GREEN} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+                <path d={area} style={{ fill: GREEN }} opacity={0.1} />
+                <path d={line} fill="none" style={{ stroke: GREEN }} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
                 {hover !== null && <line x1={cx(hover)} x2={cx(hover)} y1={M.top} y2={M.top + plotH} className="evo-crosshair" />}
                 {(hover !== null ? [hover, data.length - 1] : [data.length - 1]).map(i => (
-                  <circle key={`dot-${i}`} cx={cx(i)} cy={y(data[i].balance)} r={4.5} fill={GREEN} stroke="#fff" strokeWidth={2} />
+                  <circle key={`dot-${i}`} cx={cx(i)} cy={y(data[i].balance)} r={4.5} style={{ fill: GREEN, stroke: "var(--surface)" }} strokeWidth={2} />
                 ))}
               </>
             ) : (
               data.map((d, i) => d.net !== 0 && (
                 <path key={`bar-${d.month}`} d={columnPath(cx(i) - barW / 2, barW, y0, y(d.net))}
-                  fill={d.net >= 0 ? GREEN : CORAL} opacity={hover === null || hover === i ? 1 : 0.55} />
+                  style={{ fill: d.net >= 0 ? GREEN : CORAL }} opacity={hover === null || hover === i ? 1 : 0.55} />
               ))
             )}
 

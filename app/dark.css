@@ -1,0 +1,600 @@
+/* GERADO por scripts/gen-dark-css.mjs a partir do globals.css. Não edite à mão: rode `npm run dark-css`. */
+html[data-theme="dark"]{color-scheme:dark}
+html[data-theme="dark"] {
+    --bg: #232424;
+    --ink: #ddece6;
+    --muted: #94a29c;
+    --line: #2a2e2c;
+    --green: #65c598;
+    --green-dark: #81d1aa;
+    --mint: #222b26;
+    --white: #1e1e1e;
+    --surface: #1e1e1e;
+    --series-green: #65c598;
+    --series-coral: #e1715a
+}
+html[data-theme="dark"] .sidebar {
+    background: #1e1e1e
+}
+html[data-theme="dark"] .brand-mark {
+    color: #1e1e1e
+}
+html[data-theme="dark"] .workspace-label,html[data-theme="dark"] .eyebrow {
+    color: #727d77
+}
+html[data-theme="dark"] .nav-item {
+    color: #9eaba2
+}
+html[data-theme="dark"] .nav-item.active {
+    background: #222925
+}
+html[data-theme="dark"] .help-card {
+    background: #232523
+}
+html[data-theme="dark"] .help-card p {
+    color: #94a099
+}
+html[data-theme="dark"] .help-card button {
+    background: #1e1e1e;
+    border: 1px solid #2b302d;
+    color: #baccc1
+}
+html[data-theme="dark"] .avatar,html[data-theme="dark"] .top-avatar {
+    background: #25342c
+}
+html[data-theme="dark"] .profile>svg {
+    color: #88938d
+}
+html[data-theme="dark"] .topbar {
+    background: #1e1e1e
+}
+html[data-theme="dark"] .breadcrumb {
+    color: #757f79
+}
+html[data-theme="dark"] .breadcrumb span {
+    color: #464d48
+}
+html[data-theme="dark"] .breadcrumb b {
+    color: #c1d0c6
+}
+html[data-theme="dark"] .icon-button {
+    background: #1e1e1e;
+    color: #a5b4ab
+}
+html[data-theme="dark"] .welcome-row p,html[data-theme="dark"] .panel-heading p {
+    color: #86918b
+}
+html[data-theme="dark"] .primary-button {
+    color: #1e1e1e
+}
+html[data-theme="dark"] .notice {
+    background: #212724;
+    border: 1px solid #25332b;
+    color: #9cbda8
+}
+html[data-theme="dark"] .summary-card {
+    background: #1e1e1e
+}
+html[data-theme="dark"] .balance-card {
+    background: #123e2e;
+    color: #fff;
+    border-color: #123e2e
+}
+html[data-theme="dark"] .card-top {
+    color: #94a29c
+}
+html[data-theme="dark"] .balance-card .card-top {
+    color: #c2d9ce
+}
+html[data-theme="dark"] .round-icon {
+    background: #262827;
+    color: #a5b6ac
+}
+html[data-theme="dark"] .round-icon.green {
+    background: #212a25;
+    color: #65c598
+}
+html[data-theme="dark"] .round-icon.coral {
+    background: #2e2422;
+    color: #cd654f
+}
+html[data-theme="dark"] .round-icon.purple {
+    background: #2a2830;
+    color: #a98eea
+}
+html[data-theme="dark"] .balance-card .round-icon {
+    background: #285b47;
+    color: #bce8ce
+}
+html[data-theme="dark"] .positive {
+    color: #55bc8d
+}
+html[data-theme="dark"] .balance-card .positive {
+    color: #8be0b3
+}
+html[data-theme="dark"] .muted {
+    color: #747e78
+}
+html[data-theme="dark"] .panel {
+    background: #1e1e1e
+}
+html[data-theme="dark"] .search-box {
+    color: #757f79
+}
+html[data-theme="dark"] .filter-button {
+    background: #1e1e1e;
+    color: #a4b3aa
+}
+html[data-theme="dark"] .transaction-row {
+    border-bottom: 1px solid #272927
+}
+html[data-theme="dark"] .transaction-symbol.income {
+    background: #212a25;
+    color: #65c598
+}
+html[data-theme="dark"] .transaction-symbol.expense {
+    background: #2e2422;
+    color: #c96754
+}
+html[data-theme="dark"] .transaction-info span {
+    color: #78827c
+}
+html[data-theme="dark"] .amount-in {
+    color: #65c598
+}
+html[data-theme="dark"] .amount-out {
+    color: #c96855
+}
+html[data-theme="dark"] .empty {
+    color: #757f79
+}
+html[data-theme="dark"] .feature-tile {
+    border-bottom: 1px solid #282a28
+}
+html[data-theme="dark"] .feature-icon {
+    background: #212a25;
+    color: #65c598
+}
+html[data-theme="dark"] .feature-icon.lilac {
+    background: #2b2932;
+    color: #ac91f0
+}
+html[data-theme="dark"] .feature-tile p {
+    color: #7e8982
+}
+html[data-theme="dark"] .feature-tile>span {
+    color: #727d76
+}
+html[data-theme="dark"] .tip-box {
+    background: #222624
+}
+html[data-theme="dark"] .tip-box p {
+    color: #96a79c
+}
+html[data-theme="dark"] footer {
+    color: #6d7670
+}
+html[data-theme="dark"] .modal-backdrop {
+    background: #10251dcc
+}
+html[data-theme="dark"] .modal {
+    background: #1e1e1e
+}
+html[data-theme="dark"] .segmented {
+    background: #252726
+}
+html[data-theme="dark"] .segmented button {
+    color: #94a39a
+}
+html[data-theme="dark"] .segmented button.selected.expense-tab {
+    background: #1e1e1e;
+    color: #cc6c5a
+}
+html[data-theme="dark"] .segmented button.selected.income-tab {
+    background: #1e1e1e;
+    color: #65c598
+}
+html[data-theme="dark"] .modal label {
+    color: #b0c0b6
+}
+html[data-theme="dark"] .modal input,html[data-theme="dark"] .modal select {
+    border: 1px solid #2c312d;
+    color: #cfe2d6;
+    background: #1e1e1e
+}
+html[data-theme="dark"] .modal input:focus,html[data-theme="dark"] .modal select:focus {
+    border-color: #408164
+}
+html[data-theme="dark"] .form-error {
+    background: #2e2422;
+    border: 1px solid #4b332d;
+    color: #f48b76
+}
+html[data-theme="dark"] .form-note {
+    color: #757f79
+}
+html[data-theme="dark"] button.nav-item:hover {
+    background: #232523
+}
+html[data-theme="dark"] .form-info {
+    background: #212724;
+    border: 1px solid #25332b;
+    color: #90ccaa
+}
+html[data-theme="dark"] .auth-card {
+    background: #1e1e1e
+}
+html[data-theme="dark"] .auth-sub {
+    color: #86918b
+}
+html[data-theme="dark"] .auth-card label {
+    color: #b0c0b6
+}
+html[data-theme="dark"] .auth-input {
+    border: 1px solid #2c312d;
+    color: #757f79;
+    background: #1e1e1e
+}
+html[data-theme="dark"] .auth-input:focus-within {
+    border-color: #408164
+}
+html[data-theme="dark"] .auth-input input {
+    color: #cfe2d6
+}
+html[data-theme="dark"] .loading {
+    color: #86918b
+}
+html[data-theme="dark"] button.transaction-row {
+    border-bottom: 1px solid #272927
+}
+html[data-theme="dark"] button.transaction-row:hover {
+    background: #212422
+}
+html[data-theme="dark"] button.transaction-row:focus-visible {
+    outline: 2px solid #408164
+}
+html[data-theme="dark"] .notice-close {
+    color: #9cbda8
+}
+html[data-theme="dark"] .danger-button {
+    background: #1e1e1e;
+    color: #f58169;
+    border: 1px solid #4c342f
+}
+html[data-theme="dark"] .danger-button:hover {
+    background: #292220
+}
+html[data-theme="dark"] .period-bar {
+    background: #1e1e1e
+}
+html[data-theme="dark"] .chip {
+    background: #1e1e1e;
+    color: #aab9b0
+}
+html[data-theme="dark"] .chip:hover {
+    background: #232523
+}
+html[data-theme="dark"] .chip-active {
+    background: #222925;
+    border-color: #293b31
+}
+html[data-theme="dark"] .big-number.negative {
+    color: #ffb4a3
+}
+html[data-theme="dark"] .accumulated {
+    color: #fff
+}
+html[data-theme="dark"] .category-row:hover {
+    background: #262423
+}
+html[data-theme="dark"] .category-row:focus-visible {
+    outline: 2px solid #408164
+}
+html[data-theme="dark"] .category-row.selected {
+    background: #2d2523
+}
+html[data-theme="dark"] .category-share {
+    color: #94a29c
+}
+html[data-theme="dark"] .category-track {
+    background: #352926
+}
+html[data-theme="dark"] .category-fill {
+    background: #e1715a
+}
+html[data-theme="dark"] .category-row:hover .category-fill,html[data-theme="dark"] .category-row.selected .category-fill {
+    background: #f58169
+}
+html[data-theme="dark"] .category-meta {
+    color: #94a29c
+}
+html[data-theme="dark"] .delta-up {
+    color: #f48b76
+}
+html[data-theme="dark"] .delta-down {
+    color: #74c99d
+}
+html[data-theme="dark"] .category-hint {
+    color: #757f79
+}
+html[data-theme="dark"] .cm-new input {
+    border: 1px solid #2c312d
+}
+html[data-theme="dark"] .cm-new input:focus,html[data-theme="dark"] .cm-edit input:focus {
+    border-color: #408164
+}
+html[data-theme="dark"] .cm-list {
+    border-top: 1px solid #272927
+}
+html[data-theme="dark"] .cm-row {
+    border-bottom: 1px solid #272927
+}
+html[data-theme="dark"] .cm-row.deleting {
+    background: #262120
+}
+html[data-theme="dark"] .cm-info span {
+    color: #94a29c
+}
+html[data-theme="dark"] .cm-delete {
+    color: #f58169
+}
+html[data-theme="dark"] .cm-edit input {
+    border: 1px solid #2c312d
+}
+html[data-theme="dark"] .cm-confirm p {
+    color: #b0c0b6
+}
+html[data-theme="dark"] .budget-of {
+    color: #94a29c
+}
+html[data-theme="dark"] .budget-track {
+    background: #25332b
+}
+html[data-theme="dark"] .budget-fill {
+    background: #65c598
+}
+html[data-theme="dark"] .budget-row.warning .budget-track {
+    background: #342b17
+}
+html[data-theme="dark"] .budget-row.warning .budget-fill {
+    background: #b77900
+}
+html[data-theme="dark"] .budget-row.over .budget-track {
+    background: #412d2e
+}
+html[data-theme="dark"] .budget-row.over .budget-fill {
+    background: #ff6863
+}
+html[data-theme="dark"] .budget-status.ok {
+    color: #74c99d
+}
+html[data-theme="dark"] .budget-status.warning {
+    color: #e0ab64
+}
+html[data-theme="dark"] .budget-status.over {
+    color: #ff847c
+}
+html[data-theme="dark"] .budget-pct {
+    color: #94a29c
+}
+html[data-theme="dark"] .budget-alert {
+    background: #2f2626;
+    border: 1px solid #4d3334;
+    color: #ff847c
+}
+html[data-theme="dark"] .budget-empty {
+    background: #232523
+}
+html[data-theme="dark"] .budget-empty p {
+    color: #b0c0b6
+}
+html[data-theme="dark"] .cm-limit {
+    color: #c1d0c6
+}
+html[data-theme="dark"] .cm-has-limit {
+    border-color: #293b31;
+    background: #212623
+}
+html[data-theme="dark"] .cm-row.limiting {
+    background: #232523
+}
+html[data-theme="dark"] .cm-remove-limit {
+    color: #ff847c
+}
+html[data-theme="dark"] .repeat-toggle {
+    border: 1px solid #2c312d
+}
+html[data-theme="dark"] .repeat-toggle b {
+    color: #cfe2d6
+}
+html[data-theme="dark"] .repeat-toggle small {
+    color: #94a29c
+}
+html[data-theme="dark"] .repeat-toggle:has(input:checked) {
+    border-color: #2e493b;
+    background: #212623
+}
+html[data-theme="dark"] .recurring-note {
+    background: #232523;
+    color: #b0c0b6
+}
+html[data-theme="dark"] .row-repeat {
+    color: #94a29c
+}
+html[data-theme="dark"] .rm-intro {
+    color: #a1b0a8
+}
+html[data-theme="dark"] .rm-icon.expense {
+    background: #2e2422;
+    color: #f58169
+}
+html[data-theme="dark"] .rm-icon.income {
+    background: #212a25;
+    color: #65c598
+}
+html[data-theme="dark"] .upcoming-list li {
+    border-bottom: 1px solid #272927
+}
+html[data-theme="dark"] .upcoming-day {
+    background: #232523
+}
+html[data-theme="dark"] .upcoming-day b {
+    color: #cfe2d6
+}
+html[data-theme="dark"] .upcoming-day small {
+    color: #94a29c
+}
+html[data-theme="dark"] .goal-track {
+    background: #302c38
+}
+html[data-theme="dark"] .goal-fill {
+    background: #a98eea
+}
+html[data-theme="dark"] .goal-track.reached {
+    background: #25332b
+}
+html[data-theme="dark"] .goal-track.reached .goal-fill {
+    background: #65c598
+}
+html[data-theme="dark"] .goal-row:hover {
+    background: #252327
+}
+html[data-theme="dark"] .goal-status {
+    color: #a8bab1
+}
+html[data-theme="dark"] .goal-status.reached {
+    color: #74c99d
+}
+html[data-theme="dark"] .goal-status.late {
+    color: #e0ab64
+}
+html[data-theme="dark"] .goal-summary {
+    background: #252327
+}
+html[data-theme="dark"] .goal-done {
+    color: #74c99d
+}
+html[data-theme="dark"] .goal-confirm {
+    background: #262120
+}
+html[data-theme="dark"] .account-row:hover {
+    background: #232523
+}
+html[data-theme="dark"] .account-row.selected {
+    background: #222925
+}
+html[data-theme="dark"] .account-icon {
+    background: #222925
+}
+html[data-theme="dark"] .negative-text {
+    color: #ff847c !important
+}
+html[data-theme="dark"] .account-note {
+    color: #94a29c
+}
+html[data-theme="dark"] .am-hint {
+    color: #94a29c
+}
+html[data-theme="dark"] .transaction-symbol.transfer {
+    background: #27292f;
+    color: #91a8f6
+}
+html[data-theme="dark"] .amount-transfer {
+    color: #a8bae0
+}
+html[data-theme="dark"] .transfer-arrow {
+    background: #252726;
+    color: #a5b4ab
+}
+html[data-theme="dark"] .evo-grid {
+    stroke: #272a28
+}
+html[data-theme="dark"] .evo-zero {
+    stroke: #3d433f
+}
+html[data-theme="dark"] .evo-tick {
+    fill: #94a29c
+}
+html[data-theme="dark"] .evo-tick-strong {
+    fill: #cfe2d6
+}
+html[data-theme="dark"] .evo-selected {
+    fill: #cfe2d6
+}
+html[data-theme="dark"] .evo-crosshair {
+    stroke: #727d77
+}
+html[data-theme="dark"] .evo-hit:focus-visible {
+    stroke: #408164
+}
+html[data-theme="dark"] .evo-tooltip {
+    background: #1e1e1e;
+    border: 1px solid #2c312d
+}
+html[data-theme="dark"] .evo-tip-title {
+    color: #cfe2d6
+}
+html[data-theme="dark"] .evo-tip-row {
+    color: #a1b0a8
+}
+html[data-theme="dark"] .evo-tip-row b {
+    color: #cfe2d6
+}
+html[data-theme="dark"] .evo-foot {
+    color: #94a29c
+}
+html[data-theme="dark"] .evo-table th {
+    color: #94a29c;
+    border-bottom: 1px solid #2a2e2c
+}
+html[data-theme="dark"] .evo-table td {
+    border-bottom: 1px solid #272927;
+    color: #cfe2d6
+}
+html[data-theme="dark"] .account-icon.card {
+    background: #27292f;
+    color: #91a8f6
+}
+html[data-theme="dark"] .account-group {
+    color: #727d77
+}
+html[data-theme="dark"] .card-sub {
+    color: #94a29c
+}
+html[data-theme="dark"] .card-debt-label {
+    color: #94a29c
+}
+html[data-theme="dark"] .card-due.ok {
+    background: #222624;
+    color: #74c99d
+}
+html[data-theme="dark"] .card-due.pending {
+    background: #29241a;
+    color: #e0ab64
+}
+html[data-theme="dark"] .card-due.overdue {
+    background: #2f2626;
+    color: #ff847c
+}
+html[data-theme="dark"] .card-due .chip {
+    background: #1e1e1e
+}
+html[data-theme="dark"] .row-installment {
+    color: #94a29c
+}
+@media (max-width:760px) {
+    html[data-theme="dark"] .bottom-nav {
+        background: #1e1e1e
+    }
+}
+@media (max-width:760px) {
+    html[data-theme="dark"] .bottom-nav button {
+        color: #a1b0a8
+    }
+}
+@media (max-width:760px) {
+    html[data-theme="dark"] .bottom-nav .bottom-nav-add {
+        color: #1e1e1e
+    }
+}
+html[data-theme="dark"]{--bg:#121413}

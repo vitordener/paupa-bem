@@ -56,6 +56,8 @@ No Render, as mesmas duas variáveis ficam em Environment. Como começam com `NE
 - `app/components/UpcomingPanel.tsx`: recorrentes que ainda vão cair no mês
 - `app/components/InstallPrompt.tsx`: convite para instalar o app no celular (Android e iPhone)
 - `app/components/PwaSetup.tsx`: registra o service worker (só em produção)
+- `app/components/ThemeToggle.tsx`: alterna o tema (automático, claro, escuro)
+- `app/dark.css`: tema escuro, **gerado** a partir do `globals.css` por `npm run dark-css` (rode depois de mudar cores)
 - `app/manifest.ts`, `public/sw.js`, `public/offline.html` e ícones: app instalável (PWA) com página offline
 - `lib/finance.ts`: tipos e cálculos (valores, datas, períodos)
 - `lib/store.ts`: acesso aos dados (Supabase ou navegador, com a mesma interface)
