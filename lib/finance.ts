@@ -352,3 +352,37 @@ export function tinyMonth(month: string) {
   const [y, m] = month.split("-").map(Number);
   return `${new Date(y, m - 1, 1).toLocaleDateString("pt-BR", { month: "short" }).replace(".", "")}/${String(y).slice(2)}`;
 }
+
+// ---- Filtros da lista de movimentações ----
+
+export type ListType = "all" | "income" | "expense" | "transfer";
+export type ListFilters = {
+  type: ListType;
+  /** Faixa de valor (sempre positivo), inclusiva. */
+  min: number | null;
+  max: number | null;
+  /** Intervalo de datas AAAA-MM-DD, inclusivo. */
+  from: string | null;
+  to: string | null;
+};
+export const NO_FILTERS: ListFilters = { type: "all", min: null, max: null, from: null, to: null };
+
+/** Quantos filtros estão ligados (faixa de valor e intervalo de datas contam um cada). */
+export function countFilters(f: ListFilters) {
+  return (f.type !== "all" ? 1 : 0) + (f.min !== null || f.max !== null ? 1 : 0) + (f.from || f.to ? 1 : 0);
+}
+
+export function matchesFilters(kind: Exclude<ListType, "all">, amount: number, date: string, f: ListFilters) {
+  if (f.type !== "all" && f.type !== kind) return false;
+  if (f.min !== null && amount < f.min - 1e-9) return false;
+  if (f.max !== null && amount > f.max + 1e-9) return false;
+  if (f.from && date < f.from) return false;
+  if (f.to && date > f.to) return false;
+  return true;
+}
+
+/** Último dia do mês "AAAA-MM" → "AAAA-MM-DD". */
+export function monthEnd(month: string) {
+  const [y, m] = month.split("-").map(Number);
+  return `${month}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`;
+}

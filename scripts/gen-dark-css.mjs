@@ -61,7 +61,9 @@ let count = 0;
 root.walkRules(rule => {
   const decls = [];
   rule.walkDecls(d => {
-    if (!/#[0-9a-fA-F]{3,8}\b/.test(d.value) || KEEP_PROP.test(d.prop)) return;
+    // Cores com var() também são repetidas, para não perder a disputa de especificidade
+    // para outra regra escura (ex.: .chip escuro vencendo .chip-active).
+    if (!/#[0-9a-fA-F]{3,8}\b|var\(--/.test(d.value) || KEEP_PROP.test(d.prop) || (d.prop.startsWith("--") && !/#[0-9a-fA-F]{3,8}\b/.test(d.value))) return;
     const keep = KEEP_SELECTOR.test(rule.selector);
     decls.push(postcss.decl({ prop: d.prop, value: keep ? d.value : d.value.replace(/#[0-9a-fA-F]{3,8}\b/g, darkHex), important: d.important }));
   });

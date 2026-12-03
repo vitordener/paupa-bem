@@ -13,10 +13,19 @@ html[data-theme="dark"] {
     --series-green: #65c598;
     --series-coral: #e1715a
 }
+html[data-theme="dark"] body {
+    background: var(--bg);
+    color: var(--ink)
+}
 html[data-theme="dark"] .sidebar {
-    background: #1e1e1e
+    background: #1e1e1e;
+    border-right: 1px solid var(--line)
+}
+html[data-theme="dark"] .brand>span>span {
+    color: var(--green)
 }
 html[data-theme="dark"] .brand-mark {
+    background: var(--green);
     color: #1e1e1e
 }
 html[data-theme="dark"] .workspace-label,html[data-theme="dark"] .eyebrow {
@@ -26,10 +35,14 @@ html[data-theme="dark"] .nav-item {
     color: #9eaba2
 }
 html[data-theme="dark"] .nav-item.active {
-    background: #222925
+    background: #222925;
+    color: var(--green)
 }
 html[data-theme="dark"] .help-card {
     background: #232523
+}
+html[data-theme="dark"] .help-icon {
+    color: var(--green)
 }
 html[data-theme="dark"] .help-card p {
     color: #94a099
@@ -39,14 +52,22 @@ html[data-theme="dark"] .help-card button {
     border: 1px solid #2b302d;
     color: #baccc1
 }
+html[data-theme="dark"] .profile {
+    border-top: 1px solid var(--line)
+}
 html[data-theme="dark"] .avatar,html[data-theme="dark"] .top-avatar {
-    background: #25342c
+    background: #25342c;
+    color: var(--green-dark)
+}
+html[data-theme="dark"] .profile small {
+    color: var(--muted)
 }
 html[data-theme="dark"] .profile>svg {
     color: #88938d
 }
 html[data-theme="dark"] .topbar {
-    background: #1e1e1e
+    background: #1e1e1e;
+    border-bottom: 1px solid var(--line)
 }
 html[data-theme="dark"] .breadcrumb {
     color: #757f79
@@ -58,6 +79,7 @@ html[data-theme="dark"] .breadcrumb b {
     color: #c1d0c6
 }
 html[data-theme="dark"] .icon-button {
+    border: 1px solid var(--line);
     background: #1e1e1e;
     color: #a5b4ab
 }
@@ -65,15 +87,23 @@ html[data-theme="dark"] .welcome-row p,html[data-theme="dark"] .panel-heading p 
     color: #86918b
 }
 html[data-theme="dark"] .primary-button {
+    background: var(--green);
     color: #1e1e1e
+}
+html[data-theme="dark"] .primary-button:hover {
+    background: var(--green-dark)
 }
 html[data-theme="dark"] .notice {
     background: #212724;
     border: 1px solid #25332b;
     color: #9cbda8
 }
+html[data-theme="dark"] .notice svg {
+    color: var(--green)
+}
 html[data-theme="dark"] .summary-card {
-    background: #1e1e1e
+    background: #1e1e1e;
+    border: 1px solid var(--line)
 }
 html[data-theme="dark"] .balance-card {
     background: #123e2e;
@@ -116,13 +146,22 @@ html[data-theme="dark"] .muted {
     color: #747e78
 }
 html[data-theme="dark"] .panel {
-    background: #1e1e1e
+    background: #1e1e1e;
+    border: 1px solid var(--line)
+}
+html[data-theme="dark"] .text-button {
+    color: var(--green)
 }
 html[data-theme="dark"] .search-box {
+    border: 1px solid var(--line);
     color: #757f79
+}
+html[data-theme="dark"] .search-box input {
+    color: var(--ink)
 }
 html[data-theme="dark"] .filter-button {
     background: #1e1e1e;
+    border: 1px solid var(--line);
     color: #a4b3aa
 }
 html[data-theme="dark"] .transaction-row {
@@ -166,7 +205,8 @@ html[data-theme="dark"] .feature-tile>span {
     color: #727d76
 }
 html[data-theme="dark"] .tip-box {
-    background: #222624
+    background: #222624;
+    color: var(--green)
 }
 html[data-theme="dark"] .tip-box p {
     color: #96a79c
@@ -221,8 +261,12 @@ html[data-theme="dark"] .form-info {
     border: 1px solid #25332b;
     color: #90ccaa
 }
+html[data-theme="dark"] .auth-shell {
+    background: var(--bg)
+}
 html[data-theme="dark"] .auth-card {
-    background: #1e1e1e
+    background: #1e1e1e;
+    border: 1px solid var(--line)
 }
 html[data-theme="dark"] .auth-sub {
     color: #86918b
@@ -253,6 +297,9 @@ html[data-theme="dark"] button.transaction-row:hover {
 html[data-theme="dark"] button.transaction-row:focus-visible {
     outline: 2px solid #408164
 }
+html[data-theme="dark"] .link-button {
+    color: var(--green)
+}
 html[data-theme="dark"] .notice-close {
     color: #9cbda8
 }
@@ -265,9 +312,11 @@ html[data-theme="dark"] .danger-button:hover {
     background: #292220
 }
 html[data-theme="dark"] .period-bar {
-    background: #1e1e1e
+    background: #1e1e1e;
+    border: 1px solid var(--line)
 }
 html[data-theme="dark"] .chip {
+    border: 1px solid var(--line);
     background: #1e1e1e;
     color: #aab9b0
 }
@@ -276,13 +325,17 @@ html[data-theme="dark"] .chip:hover {
 }
 html[data-theme="dark"] .chip-active {
     background: #222925;
-    border-color: #293b31
+    border-color: #293b31;
+    color: var(--green)
 }
 html[data-theme="dark"] .big-number.negative {
     color: #ffb4a3
 }
 html[data-theme="dark"] .accumulated {
     color: #fff
+}
+html[data-theme="dark"] .category-total {
+    color: var(--ink)
 }
 html[data-theme="dark"] .category-row:hover {
     background: #262423
@@ -292,6 +345,12 @@ html[data-theme="dark"] .category-row:focus-visible {
 }
 html[data-theme="dark"] .category-row.selected {
     background: #2d2523
+}
+html[data-theme="dark"] .category-name {
+    color: var(--ink)
+}
+html[data-theme="dark"] .category-value b {
+    color: var(--ink)
 }
 html[data-theme="dark"] .category-share {
     color: #94a29c
@@ -392,6 +451,7 @@ html[data-theme="dark"] .cm-limit {
     color: #c1d0c6
 }
 html[data-theme="dark"] .cm-has-limit {
+    color: var(--green);
     border-color: #293b31;
     background: #212623
 }
@@ -403,6 +463,9 @@ html[data-theme="dark"] .cm-remove-limit {
 }
 html[data-theme="dark"] .repeat-toggle {
     border: 1px solid #2c312d
+}
+html[data-theme="dark"] .repeat-toggle input {
+    accent-color: var(--green)
 }
 html[data-theme="dark"] .repeat-toggle b {
     color: #cfe2d6
@@ -417,6 +480,9 @@ html[data-theme="dark"] .repeat-toggle:has(input:checked) {
 html[data-theme="dark"] .recurring-note {
     background: #232523;
     color: #b0c0b6
+}
+html[data-theme="dark"] .recurring-note svg {
+    color: var(--green)
 }
 html[data-theme="dark"] .row-repeat {
     color: #94a29c
@@ -471,6 +537,9 @@ html[data-theme="dark"] .goal-status.late {
 html[data-theme="dark"] .goal-summary {
     background: #252327
 }
+html[data-theme="dark"] .goal-saved {
+    color: var(--ink)
+}
 html[data-theme="dark"] .goal-done {
     color: #74c99d
 }
@@ -484,7 +553,11 @@ html[data-theme="dark"] .account-row.selected {
     background: #222925
 }
 html[data-theme="dark"] .account-icon {
-    background: #222925
+    background: #222925;
+    color: var(--green)
+}
+html[data-theme="dark"] .account-balance {
+    color: var(--ink)
 }
 html[data-theme="dark"] .negative-text {
     color: #ff847c !important
@@ -584,7 +657,8 @@ html[data-theme="dark"] .row-installment {
 }
 @media (max-width:760px) {
     html[data-theme="dark"] .bottom-nav {
-        background: #1e1e1e
+        background: #1e1e1e;
+        border-top: 1px solid var(--line)
     }
 }
 @media (max-width:760px) {
@@ -593,8 +667,45 @@ html[data-theme="dark"] .row-installment {
     }
 }
 @media (max-width:760px) {
+    html[data-theme="dark"] .bottom-nav button:active {
+        color: var(--green)
+    }
+}
+@media (max-width:760px) {
     html[data-theme="dark"] .bottom-nav .bottom-nav-add {
+        background: var(--green);
         color: #1e1e1e
     }
+}
+html[data-theme="dark"] .chip-count {
+    background: var(--green);
+    color: #1e1e1e
+}
+html[data-theme="dark"] .list-filters {
+    border: 1px solid var(--line);
+    background: #202121
+}
+html[data-theme="dark"] .lf-grid label {
+    color: #b0c0b6
+}
+html[data-theme="dark"] .lf-grid input {
+    border: 1px solid #2c312d;
+    color: #cfe2d6;
+    background: #1e1e1e
+}
+html[data-theme="dark"] .lf-grid input:focus {
+    border-color: #408164
+}
+html[data-theme="dark"] .lf-grid input[aria-invalid=true] {
+    border-color: #824a3d
+}
+html[data-theme="dark"] .lf-warn {
+    color: #f48b76
+}
+html[data-theme="dark"] .list-summary {
+    color: #94a29c
+}
+html[data-theme="dark"] .list-summary b {
+    color: var(--ink)
 }
 html[data-theme="dark"]{--bg:#121413}

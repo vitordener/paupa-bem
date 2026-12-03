@@ -54,6 +54,7 @@ No Render, as mesmas duas variáveis ficam em Environment. Como começam com `NE
 - `app/components/RecurringManager.tsx`: lançamentos recorrentes (editar ou parar de repetir)
 - `app/components/TransactionModal.tsx`: formulário de lançamento
 - `app/components/UpcomingPanel.tsx`: recorrentes que ainda vão cair no mês
+- `app/components/ListFiltersPanel.tsx`: filtros da lista (tipo, faixa de valor e intervalo de datas)
 - `app/components/InstallPrompt.tsx`: convite para instalar o app no celular (Android e iPhone)
 - `app/components/PwaSetup.tsx`: registra o service worker (só em produção)
 - `app/components/ThemeToggle.tsx`: alterna o tema (automático, claro, escuro)

@@ -2,14 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Download, FileText, Home as HomeIcon,
+  ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Download, FileText, SlidersHorizontal, Home as HomeIcon,
   Landmark, LayoutDashboard, LogOut, PiggyBank, Plus, Repeat, Search, Sparkles, Tags, TrendingUp, Wallet, X,
 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import { authLinkError, hasSupabaseConfig, openedFromRecoveryLink, supabase } from "@/lib/supabase";
 import {
-  ALL, accountBalances, byDateDesc, cardStatement, currentMonth, greetingFor, money, monthLabel, monthName, shiftMonth, sumBy, todayLocal,
-  type Account, type AccountInput, type Category, type CategoryPatch, type Goal, type GoalEntry, type GoalInput, type Kind, type Period, type RecurringInput, type RecurringPatch, type RecurringRule,
+  ALL, NO_FILTERS, accountBalances, byDateDesc, cardStatement, countFilters, currentMonth, greetingFor, money, matchesFilters, monthEnd, monthLabel, monthName, shiftMonth, sumBy, todayLocal,
+  type Account, type AccountInput, type Category, type CategoryPatch, type Goal, type GoalEntry, type GoalInput, type Kind, type ListFilters, type Period, type RecurringInput, type RecurringPatch, type RecurringRule,
   type Transaction, type TransactionInput, type Transfer, type TransferInput,
 } from "@/lib/finance";
 import { localStore, supabaseStore, type Store } from "@/lib/store";
@@ -22,6 +22,7 @@ import UpcomingPanel from "@/app/components/UpcomingPanel";
 import AccountsPanel from "@/app/components/AccountsPanel";
 import AccountManager from "@/app/components/AccountManager";
 import { buildCsv, csvFilename, downloadCsv, type CsvRow } from "@/lib/csv";
+import ListFiltersPanel from "@/app/components/ListFiltersPanel";
 import ThemeToggle from "@/app/components/ThemeToggle";
 import InstallPrompt from "@/app/components/InstallPrompt";
 import EvolutionChart from "@/app/components/EvolutionChart";
@@ -58,6 +59,8 @@ export default function Home() {
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState<ListFilters>(NO_FILTERS);
+  const [showFilters, setShowFilters] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [period, setPeriod] = useState<Period>(currentMonth);
   // Categoria escolhida no gráfico de gastos (filtra a lista).
@@ -180,6 +183,7 @@ export default function Home() {
     .filter(t =>
       (!categoryFilter || t.categoryId === categoryFilter) &&
       (!accountFilter || t.accountId === accountFilter) &&
+      matchesFilters(t.kind, t.amount, t.date, filters) &&
       `${t.title} ${nameOf(t.categoryId)}`.toLowerCase().includes(term))
     .map(t => ({ type: "tx", t }));
   // Transferências não têm categoria: somem quando há filtro de categoria.
@@ -187,6 +191,7 @@ export default function Home() {
     .filter(tr =>
       (period === ALL || tr.date.startsWith(period)) &&
       (!accountFilter || tr.fromId === accountFilter || tr.toId === accountFilter) &&
+      matchesFilters("transfer", tr.amount, tr.date, filters) &&
       `transferência ${tr.note ?? ""} ${accountLabel(tr.fromId)} ${accountLabel(tr.toId)}`.toLowerCase().includes(term))
     .map(tr => ({ type: "tr", tr }));
   const visible = [...visibleTx, ...visibleTr].sort((a, b) => itemDate(b).localeCompare(itemDate(a)));
@@ -208,8 +213,21 @@ export default function Home() {
     downloadCsv(csvFilename(period === ALL ? "todo o período" : monthLabel(period)), buildCsv(rows));
   }
 
+  const filterCount = countFilters(filters);
+  // Resumo do que está na lista quando ela está filtrada (transferências não entram nas somas).
+  const listFiltered = filterCount > 0 || !!term || !!categoryFilter || !!accountFilter;
+  const listIncome = visible.reduce((s, i) => s + (i.type === "tx" && i.t.kind === "income" ? i.t.amount : 0), 0);
+  const listExpense = visible.reduce((s, i) => s + (i.type === "tx" && i.t.kind === "expense" ? i.t.amount : 0), 0);
+
+  function changeFilters(next: ListFilters) {
+    setFilters(next);
+    setShowAll(false);
+  }
+
   function changePeriod(next: Period) {
     setPeriod(next);
+    // As datas do filtro valem dentro do período: trocar de período as limpa.
+    if (filters.from || filters.to) setFilters(f => ({ ...f, from: null, to: null }));
     setShowAll(false);
   }
 
@@ -391,6 +409,7 @@ export default function Home() {
   const accountFilterName = accountFilter ? accountNames.get(accountFilter) ?? "" : "";
   const emptyMessage = transactions.length === 0
     ? "Nenhuma movimentação ainda. Clique em “Nova movimentação” para começar."
+    : filterCount > 0 ? "Nenhuma movimentação com esses filtros."
     : term ? "Nenhuma movimentação encontrada."
     : categoryFilter ? `Nenhum lançamento de ${filterName} neste período.`
     : accountFilter ? `Nenhum lançamento em ${accountFilterName} neste período.`
@@ -465,9 +484,22 @@ export default function Home() {
                 {accountFilter && <button type="button" className="chip chip-active" onClick={() => changeAccountFilter(null)} aria-label={`Remover filtro ${accountFilterName}`}>{accountFilterName} <X size={12}/></button>}
                 {categoryFilter && <button type="button" className="chip chip-active" onClick={() => changeCategoryFilter(null)} aria-label={`Remover filtro ${filterName}`}>{filterName} <X size={12}/></button>}
                 <div className="search-box"><Search size={16}/><input placeholder="Buscar movimentação..." value={search} onChange={e => setSearch(e.target.value)}/></div>
+                <button type="button" className={`chip${filterCount > 0 ? " chip-active" : ""}`} aria-expanded={showFilters} onClick={() => setShowFilters(v => !v)}
+                  aria-label={filterCount > 0 ? `Filtros (${filterCount} ${filterCount === 1 ? "ativo" : "ativos"})` : "Filtros"}>
+                  <SlidersHorizontal size={12}/> Filtros{filterCount > 0 && <span className="chip-count" aria-hidden="true">{filterCount}</span>}
+                </button>
                 <button type="button" className="chip" onClick={exportCsv} disabled={!loaded || visible.length === 0}
                   title="Baixar a lista em planilha (abre no Excel)" aria-label={`Exportar ${visible.length} ${visible.length === 1 ? "movimentação" : "movimentações"} em CSV`}><Download size={12}/> CSV</button>
               </div>
+              {showFilters && <ListFiltersPanel value={filters} onChange={changeFilters}
+                minDate={period === ALL ? undefined : `${period}-01`} maxDate={period === ALL ? undefined : monthEnd(period)} />}
+              {loaded && listFiltered && visible.length > 0 && (
+                <p className="list-summary" role="status">
+                  <span><b>{visible.length}</b> {visible.length === 1 ? "movimentação" : "movimentações"}</span>
+                  {listIncome > 0 && <span>Entradas <b>{money(listIncome)}</b></span>}
+                  {listExpense > 0 && <span>Saídas <b>{money(listExpense)}</b></span>}
+                </p>
+              )}
               <div className="transaction-list">
                 {!loaded ? <div className="empty">Carregando...</div>
                   : visible.length === 0 ? <div className="empty">{emptyMessage}</div>
