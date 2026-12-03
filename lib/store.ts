@@ -56,13 +56,23 @@ export interface Store {
   /** Cria uma regra de importação (troca a que já existir com o mesmo texto e tipo). */
   saveImportRule(input: Omit<ImportRule, "id">): Promise<ImportRule>;
   deleteImportRule(id: string): Promise<void>;
+  /** Guarda uma busca como atalho (se já existir, devolve a mesma). */
+  saveSearch(query: string): Promise<SavedSearch>;
+  deleteSearch(id: string): Promise<void>;
 }
+
+/** Busca salva como atalho acima da lista. */
+export type SavedSearch = { id: string; query: string };
+export const MAX_SAVED_SEARCHES = 12;
+/** Texto da busca como é guardado: sem espaços nas pontas nem repetidos, até 80 letras. */
+export const cleanSearch = (q: string) => q.trim().replace(/\s+/g, " ").slice(0, 80).trim();
 
 export type LoadedData = {
   categories: Category[]; transactions: Transaction[]; recurring: RecurringRule[]; goals: Goal[]; goalEntries: GoalEntry[];
   accounts: Account[];
   transfers: Transfer[];
   importRules: ImportRule[];
+  savedSearches: SavedSearch[];
 };
 
 /** Erro com mensagem pronta para mostrar ao usuário. */
@@ -71,6 +81,7 @@ export class StoreError extends Error {}
 const DUPLICATE = "Já existe uma categoria com esse nome.";
 const IN_USE = "Esta categoria tem lançamentos. Escolha para qual categoria movê-los.";
 const OFFLINE = "Não foi possível concluir agora. Verifique sua conexão e tente novamente.";
+const TOO_MANY_SEARCHES = "Você já tem 12 buscas salvas. Apague uma para salvar outra.";
 const RECEIPTS = "receipts";
 const RECEIPT_FAILED = "Não foi possível enviar a foto. Verifique a conexão e tente de novo.";
 const RECEIPT_MISSING = "Não foi possível abrir a foto do comprovante.";
@@ -203,10 +214,15 @@ export function supabaseStore(supabase: SupabaseClient): Store {
         .order("created_at").returns<ImportRuleRow[]>();
       if (importRuleError || !importRules) fail(importRuleError);
 
+      const { data: searches, error: searchError } = await supabase.from("saved_searches").select("id, query")
+        .order("created_at").returns<SavedSearch[]>();
+      if (searchError || !searches) fail(searchError);
+
       return {
         categories: cats.map(fromCategoryRow), transactions, recurring: rules.map(fromRuleRow),
         goals: goals.map(fromGoalRow), goalEntries: entries.map(fromEntryRow), accounts: accounts.map(fromAccountRow),
         transfers: transfers.map(fromTransferRow), importRules: importRules.map(fromImportRuleRow),
+        savedSearches: searches,
       };
     },
 
@@ -413,6 +429,24 @@ export function supabaseStore(supabase: SupabaseClient): Store {
       const { error } = await supabase.from("transfers").delete().eq("id", id);
       if (error) fail(error);
     },
+    async saveSearch(raw) {
+      const query = cleanSearch(raw);
+      const { data, error } = await supabase.from("saved_searches").insert({ query }).select("id, query").single<SavedSearch>();
+      if (error?.code === "23505") {
+        const { data: same, error: again } = await supabase.from("saved_searches").select("id, query").eq("query", query).single<SavedSearch>();
+        if (again || !same) fail(again);
+        return same;
+      }
+      if (error?.code === "23514") throw new StoreError(TOO_MANY_SEARCHES);
+      if (error || !data) fail(error);
+      return data;
+    },
+
+    async deleteSearch(id) {
+      const { error } = await supabase.from("saved_searches").delete().eq("id", id);
+      if (error) fail(error);
+    },
+
     async saveImportRule(input) {
       const pattern = normalizePattern(input.pattern);
       if (pattern.length < 2) throw new StoreError(BAD_RULE);
@@ -438,6 +472,7 @@ type LocalData = {
   categories: Category[]; transactions: Transaction[]; recurring: RecurringRule[]; goals: Goal[]; goalEntries: GoalEntry[]; accounts: Account[];
   transfers: Transfer[];
   importRules: ImportRule[];
+  savedSearches: SavedSearch[];
 };
 
 function demoData(): LocalData {
@@ -451,6 +486,7 @@ function demoData(): LocalData {
     accounts: [],
     transfers: [],
     importRules: [],
+    savedSearches: [],
     transactions: [
       { id: crypto.randomUUID(), title: "Salário", categoryId: id("Salário", "income"), date: "2026-12-02", amount: 4800, kind: "income", recurringId: null, accountId: null, installment: null, receipt: null },
       { id: crypto.randomUUID(), title: "Supermercado", categoryId: id("Alimentação", "expense"), date: "2026-12-02", amount: 286.4, kind: "expense", recurringId: null, accountId: null, installment: null, receipt: null },
@@ -473,6 +509,7 @@ export function localStore(): Store {
     data.accounts = (data.accounts ?? []).map(a => ({ ...a, kind: a.kind ?? "account", closingDay: a.closingDay ?? null, dueDay: a.dueDay ?? null }));
     data.transfers ??= [];
     data.importRules ??= [];
+    data.savedSearches ??= [];
     data.recurring = data.recurring.map(r => ({ ...r, accountId: r.accountId ?? null }));
     data.transactions = data.transactions.map(t => ({ ...t, recurringId: t.recurringId ?? null, accountId: t.accountId ?? null, installment: t.installment ?? null, receipt: t.receipt ?? null }));
     return data;
@@ -502,6 +539,7 @@ export function localStore(): Store {
         categories: [...d.categories], transactions: [...d.transactions], recurring: d.recurring.map(r => ({ ...r })),
         goals: d.goals.map(g => ({ ...g })), goalEntries: [...d.goalEntries], accounts: d.accounts.map(a => ({ ...a })),
         transfers: [...d.transfers], importRules: d.importRules.map(r => ({ ...r })),
+        savedSearches: d.savedSearches.map(x => ({ ...x })),
       };
     },
     async saveTransaction(input) {
@@ -744,6 +782,22 @@ export function localStore(): Store {
     async deleteImportRule(id) {
       const d = read();
       d.importRules = d.importRules.filter(r => r.id !== id);
+      write();
+    },
+    async saveSearch(raw) {
+      const d = read();
+      const query = cleanSearch(raw);
+      const same = d.savedSearches.find(x => x.query === query);
+      if (same) return { ...same };
+      if (d.savedSearches.length >= MAX_SAVED_SEARCHES) throw new StoreError(TOO_MANY_SEARCHES);
+      const created = { id: crypto.randomUUID(), query };
+      d.savedSearches.push(created);
+      write();
+      return { ...created };
+    },
+    async deleteSearch(id) {
+      const d = read();
+      d.savedSearches = d.savedSearches.filter(x => x.id !== id);
       write();
     },
   };

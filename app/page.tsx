@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarRange, ChevronLeft, ChevronRight, Download, FileText, SlidersHorizontal, Home as HomeIcon, Paperclip, Bell, FileUp,
-  Landmark, LayoutDashboard, LogOut, PiggyBank, Plus, Repeat, Search, Sparkles, Split, Tags, TrendingUp, Wallet, X,
+  Landmark, LayoutDashboard, LogOut, PiggyBank, Plus, Repeat, Search, Sparkles, Split, Star, Tags, TrendingUp, Wallet, X,
 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import { authLinkError, hasSupabaseConfig, openedFromRecoveryLink, supabase } from "@/lib/supabase";
@@ -12,7 +12,7 @@ import {
   type Account, type AccountInput, type Category, type CategoryPatch, type Goal, type GoalEntry, type GoalInput, type Kind, type ListFilters, type Period, type RecurringInput, type RecurringPatch, type RecurringRule,
   type SplitInput, type Transaction, type TransactionInput, type Transfer, type TransferInput,
 } from "@/lib/finance";
-import { localStore, supabaseStore, type Store } from "@/lib/store";
+import { cleanSearch, localStore, MAX_SAVED_SEARCHES, StoreError, supabaseStore, type SavedSearch, type Store } from "@/lib/store";
 import AuthScreen, { NewPasswordScreen } from "@/app/components/AuthScreen";
 import BudgetPanel from "@/app/components/BudgetPanel";
 import CategoryBreakdown from "@/app/components/CategoryBreakdown";
@@ -69,6 +69,8 @@ export default function Home() {
   const [importing, setImporting] = useState(false);
   const [report, setReport] = useState(false);
   const [importRules, setImportRules] = useState<ImportRule[]>([]);
+  const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
+  const [searchError, setSearchError] = useState("");
   const [filters, setFilters] = useState<ListFilters>(NO_FILTERS);
   const [showFilters, setShowFilters] = useState(false);
   const [showAll, setShowAll] = useState(false);
@@ -150,6 +152,7 @@ export default function Home() {
         setAccounts(data.accounts);
         setTransfers(data.transfers);
         setImportRules(data.importRules);
+        setSavedSearches(data.savedSearches);
       })
       .catch(() => { if (!cancelled) setLoadError("Não foi possível carregar seus dados. Recarregue a página para tentar de novo."); })
       .finally(() => { if (!cancelled) setLoaded(true); });
@@ -316,6 +319,29 @@ export default function Home() {
     const saved = await store.saveImportRule(input);
     setImportRules(prev => [...prev.filter(r => !(r.kind === saved.kind && r.pattern === saved.pattern)), saved]);
     return saved;
+  }
+
+  const currentSearch = cleanSearch(search);
+  const savedCurrent = savedSearches.find(x => x.query === currentSearch);
+
+  async function saveCurrentSearch() {
+    setSearchError("");
+    try {
+      const saved = await store.saveSearch(currentSearch);
+      setSavedSearches(prev => (prev.some(x => x.id === saved.id) ? prev : [...prev, saved]));
+    } catch (e) {
+      setSearchError(e instanceof StoreError ? e.message : "Não foi possível salvar a busca agora.");
+    }
+  }
+
+  async function deleteSavedSearch(item: SavedSearch) {
+    setSearchError("");
+    try {
+      await store.deleteSearch(item.id);
+      setSavedSearches(prev => prev.filter(x => x.id !== item.id));
+    } catch (e) {
+      setSearchError(e instanceof StoreError ? e.message : "Não foi possível apagar a busca agora.");
+    }
   }
 
   async function deleteImportRule(id: string) {
@@ -586,6 +612,24 @@ export default function Home() {
                 <button type="button" className="chip" onClick={exportCsv} disabled={!loaded || visible.length === 0}
                   title="Baixar a lista em planilha (abre no Excel)" aria-label={`Exportar ${visible.length} ${visible.length === 1 ? "movimentação" : "movimentações"} em CSV`}><Download size={12}/> CSV</button>
               </div>
+              {(savedSearches.length > 0 || currentSearch) && (
+                <div className="saved-searches" role="group" aria-label="Buscas salvas">
+                  {savedSearches.map(x => (
+                    <span key={x.id} className={`saved-chip${x.query === currentSearch ? " active" : ""}`}>
+                      <button type="button" aria-pressed={x.query === currentSearch}
+                        onClick={() => { setSearch(x.query === currentSearch ? "" : x.query); setShowAll(false); setSearchError(""); }}>{x.query}</button>
+                      <button type="button" className="saved-chip-x" aria-label={`Apagar a busca salva ${x.query}`} onClick={() => deleteSavedSearch(x)}><X size={11}/></button>
+                    </span>
+                  ))}
+                  {currentSearch && !savedCurrent && (
+                    <button type="button" className="text-button save-search" onClick={saveCurrentSearch}
+                      disabled={savedSearches.length >= MAX_SAVED_SEARCHES} title={savedSearches.length >= MAX_SAVED_SEARCHES ? "Apague uma busca salva para salvar outra" : undefined}>
+                      <Star size={12}/> Salvar esta busca
+                    </button>
+                  )}
+                  {searchError && <span className="form-error saved-error" role="alert">{searchError}</span>}
+                </div>
+              )}
               {parsedSearch.labels.length > 0 ? (
                 <p id="search-help" className="search-help" aria-live="polite"><span>Buscando:</span>{parsedSearch.labels.map(l => <span key={l} className="search-tag">{l}</span>)}</p>
               ) : searchFocus && !search ? (
@@ -602,7 +646,9 @@ export default function Home() {
               )}
               <div className="transaction-list">
                 {!loaded ? <div className="empty">Carregando...</div>
-                  : visible.length === 0 ? <div className="empty">{emptyMessage}</div>
+                  : visible.length === 0 ? <div className="empty">{emptyMessage}{term && period !== ALL && (
+                    <> <button type="button" className="link-button" onClick={() => changePeriod(ALL)}>Buscar em todo o período</button></>
+                  )}</div>
                   : listed.map(item => {
                     if (item.type === "tr") {
                       const tr = item.tr;

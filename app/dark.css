@@ -1009,4 +1009,24 @@ html[data-theme="dark"] .split-status.over {
 html[data-theme="dark"] .split-status small {
     color: #94a29c
 }
+html[data-theme="dark"] .saved-chip {
+    border: 1px solid var(--line);
+    background: #1e1e1e
+}
+html[data-theme="dark"] .saved-chip button {
+    color: #b0c0b6
+}
+html[data-theme="dark"] .saved-chip .saved-chip-x {
+    color: #757f79
+}
+html[data-theme="dark"] .saved-chip .saved-chip-x:hover {
+    color: #f48b76
+}
+html[data-theme="dark"] .saved-chip.active {
+    background: #222925;
+    border-color: #2c4537
+}
+html[data-theme="dark"] .saved-chip.active button:first-child {
+    color: var(--green)
+}
 html[data-theme="dark"]{--bg:#121413}
