@@ -192,3 +192,18 @@ button.transaction-row:hover{background:#f6faf7}button.transaction-row:focus-vis
 .card-due .chip{flex-shrink:0;background:#fff}
 .installments-field{margin-bottom:14px}
 .row-installment{font-size:10px;font-weight:600;color:#7c8983;margin-left:2px;font-variant-numeric:tabular-nums}
+.install-prompt{align-items:center}
+.install-prompt>span{flex:1;line-height:1.5}
+.install-button{padding:8px 14px;font-size:11px;flex-shrink:0}
+.inline-icon{vertical-align:-2px}
+.bottom-nav{display:none}
+@media(max-width:760px){
+  .bottom-nav{display:grid;grid-template-columns:repeat(5,1fr);align-items:end;position:fixed;left:0;right:0;bottom:0;z-index:5;background:#fff;border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -4px 16px #10251d0d}
+  .bottom-nav button{border:0;background:transparent;display:grid;justify-items:center;gap:3px;color:#6b7972;font-size:10px;font-weight:600;padding:4px 0;min-height:44px}
+  .bottom-nav button:active{color:var(--green)}
+  .bottom-nav .bottom-nav-add{width:50px;height:50px;min-height:0;border-radius:16px;background:var(--green);color:#fff;place-items:center;justify-self:center;margin-bottom:4px;box-shadow:0 6px 14px #16845a40}
+  .bottom-nav .bottom-nav-add:disabled{opacity:.6}
+  .main-area{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+  .topbar{padding-top:env(safe-area-inset-top);height:calc(60px + env(safe-area-inset-top))}
+  .welcome-row .primary-button{display:none}
+}

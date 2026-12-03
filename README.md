@@ -54,6 +54,9 @@ No Render, as mesmas duas variáveis ficam em Environment. Como começam com `NE
 - `app/components/RecurringManager.tsx`: lançamentos recorrentes (editar ou parar de repetir)
 - `app/components/TransactionModal.tsx`: formulário de lançamento
 - `app/components/UpcomingPanel.tsx`: recorrentes que ainda vão cair no mês
+- `app/components/InstallPrompt.tsx`: convite para instalar o app no celular (Android e iPhone)
+- `app/components/PwaSetup.tsx`: registra o service worker (só em produção)
+- `app/manifest.ts`, `public/sw.js`, `public/offline.html` e ícones: app instalável (PWA) com página offline
 - `lib/finance.ts`: tipos e cálculos (valores, datas, períodos)
 - `lib/store.ts`: acesso aos dados (Supabase ou navegador, com a mesma interface)
 - `lib/supabase.ts`: cliente Supabase

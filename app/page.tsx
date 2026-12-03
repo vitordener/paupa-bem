@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, FileText,
+  ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, FileText, Home as HomeIcon,
   Landmark, LayoutDashboard, LogOut, PiggyBank, Plus, Repeat, Search, Sparkles, Tags, TrendingUp, Wallet, X,
 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
@@ -21,6 +21,7 @@ import RecurringManager from "@/app/components/RecurringManager";
 import UpcomingPanel from "@/app/components/UpcomingPanel";
 import AccountsPanel from "@/app/components/AccountsPanel";
 import AccountManager from "@/app/components/AccountManager";
+import InstallPrompt from "@/app/components/InstallPrompt";
 import EvolutionChart from "@/app/components/EvolutionChart";
 import TransferModal from "@/app/components/TransferModal";
 import GoalsPanel from "@/app/components/GoalsPanel";
@@ -405,6 +406,7 @@ export default function Home() {
 
           {!hasSupabaseConfig && <div className="notice"><Sparkles size={17}/><span><b>Modo demonstração:</b> seus lançamentos ficam salvos neste navegador. Configure o Supabase para usar um banco de dados online.</span></div>}
           {loadError && <p className="form-error" role="alert">{loadError}</p>}
+          <InstallPrompt />
           {passwordChanged && <div className="notice"><Sparkles size={17}/><span><b>Senha alterada!</b> Use a nova senha no próximo login.</span><button type="button" className="link-button notice-close" onClick={() => setPasswordChanged(false)} aria-label="Fechar aviso"><X size={15}/></button></div>}
 
           <div className="period-bar" role="group" aria-label="Período">
@@ -502,6 +504,15 @@ export default function Home() {
           <footer>© 2026 PoupaBem · Sua vida financeira mais leve.</footer>
         </div>
       </section>
+
+      {/* Navegação de baixo no celular (o menu lateral some em telas pequenas). */}
+      <nav className="bottom-nav" aria-label="Navegação">
+        <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}><HomeIcon size={20}/><span>Início</span></button>
+        <button type="button" onClick={() => setAccountManager(true)}><Landmark size={20}/><span>Contas</span></button>
+        <button type="button" className="bottom-nav-add" onClick={() => setForm("new")} disabled={!loaded || !!loadError} aria-label="Nova movimentação"><Plus size={24}/></button>
+        <button type="button" onClick={() => setRulesManager({ focusId: null })}><Repeat size={20}/><span>Recorrentes</span></button>
+        <button type="button" onClick={() => setManager({ limitFor: null })}><Tags size={20}/><span>Categorias</span></button>
+      </nav>
 
       {form && (
         <TransactionModal
