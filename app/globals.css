@@ -28,7 +28,7 @@ button.transaction-row:hover{background:#f6faf7}button.transaction-row:focus-vis
 .nt-preview-button{width:100%;margin-top:10px;display:flex;align-items:center;justify-content:center;gap:7px;background:#fff;color:var(--green);border:1px solid #cfe7d9;border-radius:9px;padding:11px 16px;font-weight:700;font-size:12px;cursor:pointer}
 @media(hover:hover){.nt-preview-button:hover{background:#f4f8f5}}.nt-preview-button:disabled{opacity:.6;cursor:wait}
 .nt-preview{margin:0 0 16px;border:1px solid #cfe7d9;border-radius:12px;padding:12px;display:grid;gap:10px;background:#fbfdfc}.nt-preview .nt-preview-button{margin-top:0}
-.nt-preview-title{font:700 13px Manrope,sans-serif;margin:0;color:#25342b}.nt-preview .nt-preview-card{margin:0;background:#fff}.nt-preview-note{margin:0;font-size:11px;line-height:1.45;color:#7c8983}
+.nt-preview-title{font:700 13px Manrope,sans-serif;margin:0;color:#25342b}.segmented.nt-preview-kind{margin:0}.segmented.nt-preview-kind button{padding:8px;font-size:11px}.segmented.nt-preview-kind button.selected{background:#fff;color:var(--green);box-shadow:0 1px 4px #10251d10}.nt-preview .nt-preview-card{margin:0;background:#fff}.nt-preview-note{margin:0;font-size:11px;line-height:1.45;color:#7c8983}
 .modal .nt-preview-week{display:grid;gap:5px;font-size:11px;font-weight:700;color:#5d6b63;margin:0}.nt-preview-week select{width:100%;font-size:13px;font-weight:600}
 .period-bar{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:13px;padding:10px 12px;margin-bottom:15px}
 .period-label{display:grid;gap:3px;min-width:150px;text-align:center}.period-label b{font:700 15px Manrope,sans-serif}

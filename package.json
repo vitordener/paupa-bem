@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "npm run -s test:receipt && npm run -s test:statement && npm run -s test:report && npm run -s test:search && npm run -s test:week && npm run -s test:weekly-push && npm run -s test:week-preview",
+    "test": "npm run -s test:receipt && npm run -s test:statement && npm run -s test:report && npm run -s test:search && npm run -s test:week && npm run -s test:weekly-push && npm run -s test:week-preview && npm run -s test:month-preview && npm run -s test:monthly-push",
     "dark-css": "node scripts/gen-dark-css.mjs",
     "prebuild": "node scripts/copy-ocr.mjs",
     "predev": "node scripts/copy-ocr.mjs",
@@ -20,7 +20,9 @@
     "test:weekly-push": "node --no-warnings supabase/functions/monthly-summary/weekly.test.ts",
     "e2e:demo": "node e2e/week.demo.mjs && node e2e/import.demo.mjs && node e2e/search.demo.mjs && node e2e/limits.demo.mjs && node e2e/notifications.demo.mjs",
     "e2e:real": "node e2e/notifications.real.mjs",
-    "test:week-preview": "node --no-warnings lib/weekPreview.test.ts"
+    "test:week-preview": "node --no-warnings lib/weekPreview.test.ts",
+    "test:month-preview": "node --no-warnings lib/monthPreview.test.ts",
+    "test:monthly-push": "node --no-warnings supabase/functions/monthly-summary/monthly.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",

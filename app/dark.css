@@ -328,6 +328,10 @@ html[data-theme="dark"] .nt-preview {
 html[data-theme="dark"] .nt-preview-title {
     color: #cfe2d6
 }
+html[data-theme="dark"] .segmented.nt-preview-kind button.selected {
+    background: #1e1e1e;
+    color: var(--green)
+}
 html[data-theme="dark"] .nt-preview .nt-preview-card {
     background: #1e1e1e
 }

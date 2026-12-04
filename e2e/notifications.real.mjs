@@ -58,6 +58,13 @@ run("Notificações (real)", async browser => {
     await page.getByText("O resumo de 16/11 a 22/11 deve chegar").waitFor();
     ok(calls[1]?.body.end === "2026-11-22", `${tag}: pede a semana escolhida`);
 
+    // Resumo do mês: escolhe novembro e manda com o mês pedido.
+    await page.getByRole("radio", { name: "Dia 1º (mês)" }).click();
+    ok(norm(await page.getByLabel("Notificação do mês escolhido").innerText()).startsWith("P Resumo de novembro"), `${tag}: prévia do mês na tela`);
+    await button.click();
+    await page.getByText("O resumo de novembro de 2026 deve chegar").waitFor();
+    ok(calls[2]?.body.mode === "test" && calls[2]?.body.month === "2026-11", `${tag}: pede o mês escolhido`);
+
     // Nenhum aparelho recebeu: mostra o erro em vez de "Enviado!".
     reply = { sent: 0, removed: 0, failed: 0 };
     await button.click();

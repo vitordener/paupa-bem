@@ -6,8 +6,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { todayLocal } from "@/lib/finance";
 import { closedWeeks } from "@/lib/week";
 import { weekPreview, type PreviewData } from "@/lib/weekPreview";
+import { closedMonths, monthPreview } from "@/lib/monthPreview";
 import {
-  DEFAULT_PREFS, disablePush, enablePush, getNotificationPrefs, pushState, PushError, saveNotificationPrefs, sendTestPush, sendWeeklyPreview,
+  DEFAULT_PREFS, disablePush, enablePush, getNotificationPrefs, pushState, PushError, saveNotificationPrefs, sendMonthlyPreview, sendTestPush, sendWeeklyPreview,
   type NotificationPrefs, type PushState,
 } from "@/lib/push";
 
@@ -38,7 +39,15 @@ export default function NotificationsModal({ supabase, preview, onClose }: {
   const weeks = useMemo(() => closedWeeks(todayLocal()), []);
   const [previewEnd, setPreviewEnd] = useState(weeks[0].end);
   const previewWeek = weeks.find(w => w.end === previewEnd) ?? weeks[0];
-  const previewMessage = useMemo(() => (preview ? weekPreview(preview, previewWeek.end) : null), [preview, previewWeek.end]);
+  // Prévia do resumo do mês: os últimos 12 meses fechados, o mais recente primeiro.
+  const months = useMemo(() => closedMonths(todayLocal()), []);
+  const [previewMonth, setPreviewMonth] = useState(months[0].month);
+  const previewMonthPick = months.find(m => m.month === previewMonth) ?? months[0];
+  const [previewKind, setPreviewKind] = useState<"week" | "month">("week");
+  const previewMessage = useMemo(() => {
+    if (!preview) return null;
+    return previewKind === "week" ? weekPreview(preview, previewWeek.end) : monthPreview(preview, previewMonthPick.month);
+  }, [preview, previewKind, previewWeek.end, previewMonthPick.month]);
 
   const [prefs, setPrefs] = useState<NotificationPrefs | null>(supabase ? null : DEFAULT_PREFS);
   const [saved, setSaved] = useState("");
@@ -166,25 +175,41 @@ export default function NotificationsModal({ supabase, preview, onClose }: {
           </div>
         </details>
 
-        {preview && (
+        {preview && previewMessage && (
           <section className="nt-preview" aria-labelledby="nt-preview-title">
-            <h3 id="nt-preview-title" className="nt-preview-title">Prévia do resumo de domingo</h3>
-            <label className="nt-preview-week">Semana
-              <select aria-label="Semana da prévia" value={previewWeek.end} disabled={!!busy} onChange={e => { setPreviewEnd(e.target.value); setInfo(""); setError(""); }}>
-                {weeks.map((w, i) => <option key={w.end} value={w.end}>{i === 0 ? `Última semana (${w.label})` : w.label}</option>)}
-              </select>
-            </label>
-            <div className="nt-example nt-preview-card" aria-label="Notificação da semana escolhida" aria-live="polite">
+            <h3 id="nt-preview-title" className="nt-preview-title">Prévia dos resumos</h3>
+            <div className="segmented nt-preview-kind" role="radiogroup" aria-label="Qual resumo">
+              {([["week", "Domingo (semana)"], ["month", "Dia 1º (mês)"]] as const).map(([k, label]) => (
+                <button key={k} type="button" role="radio" aria-checked={previewKind === k} disabled={!!busy}
+                  className={previewKind === k ? "selected" : ""} onClick={() => { setPreviewKind(k); setInfo(""); setError(""); }}>{label}</button>
+              ))}
+            </div>
+            {previewKind === "week" ? (
+              <label className="nt-preview-week">Semana
+                <select aria-label="Semana da prévia" value={previewWeek.end} disabled={!!busy} onChange={e => { setPreviewEnd(e.target.value); setInfo(""); setError(""); }}>
+                  {weeks.map((w, i) => <option key={w.end} value={w.end}>{i === 0 ? `Última semana (${w.label})` : w.label}</option>)}
+                </select>
+              </label>
+            ) : (
+              <label className="nt-preview-week">Mês
+                <select aria-label="Mês da prévia" value={previewMonthPick.month} disabled={!!busy} onChange={e => { setPreviewMonth(e.target.value); setInfo(""); setError(""); }}>
+                  {months.map((m, i) => <option key={m.month} value={m.month}>{i === 0 ? `Último mês (${m.label})` : m.label}</option>)}
+                </select>
+              </label>
+            )}
+            <div className="nt-example nt-preview-card" aria-label={previewKind === "week" ? "Notificação da semana escolhida" : "Notificação do mês escolhido"} aria-live="polite">
               <span className="brand-mark nt-icon" aria-hidden="true">P</span>
-              <span><b>{previewMessage!.title}</b><small>{previewMessage!.body}</small></span>
+              <span><b>{previewMessage.title}</b><small>{previewMessage.body}</small></span>
             </div>
             {supabase && state === "on" ? (
               <button type="button" className="nt-preview-button" disabled={!!busy}
-                onClick={() => run("weekly", () => sendWeeklyPreview(supabase, previewWeek.end), `Enviado! O resumo de ${previewWeek.label} deve chegar em alguns segundos, do jeito que chega no domingo.`)}>
+                onClick={() => previewKind === "week"
+                  ? run("weekly", () => sendWeeklyPreview(supabase, previewWeek.end), `Enviado! O resumo de ${previewWeek.label} deve chegar em alguns segundos, do jeito que chega no domingo.`)
+                  : run("weekly", () => sendMonthlyPreview(supabase, previewMonthPick.month), `Enviado! O resumo de ${previewMonthPick.label} deve chegar em alguns segundos, do jeito que chega no dia 1º.`)}>
                 <CalendarCheck size={15} /> {busy === "weekly" ? "Enviando..." : "Receber esta prévia nos meus aparelhos"}
               </button>
             ) : (
-              <p className="nt-preview-note">É assim que chega no domingo{supabase ? ". Com as notificações ativadas, dá para receber esta prévia no aparelho." : ", com uma conta online e as notificações ativadas."}</p>
+              <p className="nt-preview-note">É assim que chega {previewKind === "week" ? "no domingo" : "no dia 1º"}{supabase ? ". Com as notificações ativadas, dá para receber esta prévia no aparelho." : ", com uma conta online e as notificações ativadas."}</p>
             )}
           </section>
         )}

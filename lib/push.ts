@@ -100,3 +100,9 @@ export async function sendWeeklyPreview(supabase: SupabaseClient, end?: string) 
   const { data, error } = await supabase.functions.invoke("monthly-summary", { body: end ? { mode: "weekly-test", end } : { mode: "weekly-test" } });
   if (error || !data || data.sent === 0) throw new PushError("Não foi possível enviar a prévia agora. Tente de novo em instantes.");
 }
+
+/** Prévia do resumo do mês (dia 1º) de um mês fechado `month` (AAAA-MM), só nos aparelhos deste usuário. */
+export async function sendMonthlyPreview(supabase: SupabaseClient, month: string) {
+  const { data, error } = await supabase.functions.invoke("monthly-summary", { body: { mode: "test", month } });
+  if (error || !data || data.sent === 0) throw new PushError("Não foi possível enviar a prévia agora. Tente de novo em instantes.");
+}
