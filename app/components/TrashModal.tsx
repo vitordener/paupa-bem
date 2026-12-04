@@ -17,11 +17,22 @@ function ageText(deletedAt: string, now: number) {
   return `${when} · ${until}`;
 }
 
-function detail(items: Transaction[], nameOf: (id: string) => string) {
+/** Como mostrar um lote: um lançamento, parcelas, compra dividida ou vários excluídos juntos. */
+function describe(items: Transaction[], nameOf: (id: string) => string) {
   const first = items[0];
-  if (first.installment) return `${items.length} ${items.length === 1 ? "parcela" : "parcelas"} de ${first.installment.total}`;
-  if (items.length > 1) return `Dividida em ${items.length} categorias`;
-  return nameOf(first.categoryId);
+  const n = items.length;
+  const net = items.reduce((s, t) => s + (t.kind === "income" ? t.amount : -t.amount), 0);
+  const amount = { income: net >= 0, value: Math.abs(net) };
+  if (n === 1) return { label: first.title, detail: `${nameOf(first.categoryId)} · ${dateBR(first.date)}`, ...amount };
+  if (first.installment && items.every(t => t.installment?.group === first.installment!.group)) {
+    return { label: first.title, detail: `${n} ${n === 1 ? "parcela" : "parcelas"} de ${first.installment.total} · ${dateBR(first.date)}`, ...amount };
+  }
+  if (first.split && items.every(t => t.split === first.split)) {
+    return { label: first.title, detail: `Dividida em ${n} categorias · ${dateBR(first.date)}`, ...amount };
+  }
+  const dates = items.map(t => t.date).sort();
+  const range = dates[0] === dates[n - 1] ? dateBR(dates[0]) : `${dateBR(dates[0])} a ${dateBR(dates[n - 1])}`;
+  return { label: `${first.title} e mais ${n - 1}`, detail: `${n} lançamentos excluídos juntos · ${range}`, ...amount };
 }
 
 /** Lançamentos excluídos nos últimos 30 dias: recuperar ou apagar de vez. */
@@ -67,26 +78,25 @@ export default function TrashModal({ trash, nameOf, onRestore, onPurge, onClose 
         ) : (
           <ul className="trash-list" aria-label="Itens na lixeira">
             {trash.map(b => {
-              const first = b.items[0];
-              const total = b.items.reduce((s, t) => s + t.amount, 0);
+              const d = describe(b.items, nameOf);
               return (
                 <li key={b.batch} className="trash-item">
                   <div className="trash-info">
-                    <b>{first.title}</b>
-                    <span>{detail(b.items, nameOf)} · {dateBR(first.date)}</span>
+                    <b>{d.label}</b>
+                    <span>{d.detail}</span>
                     <small>{ageText(b.deletedAt, now)}</small>
                     {error?.batch === b.batch && <span className="form-error trash-error" role="alert">{error.text}</span>}
                   </div>
-                  <strong className={first.kind === "income" ? "amount-in" : "amount-out"}>{first.kind === "income" ? "+" : "−"}{money(total)}</strong>
+                  <strong className={d.income ? "amount-in" : "amount-out"}>{d.income ? "+" : "−"}{money(d.value)}</strong>
                   <div className="trash-actions">
-                    <button type="button" className="chip" disabled={!!busy} aria-label={`Recuperar “${first.title}”`}
-                      onClick={() => run(b.batch, () => onRestore(b.batch), `“${first.title}” voltou para a lista.`)}>
+                    <button type="button" className="chip" disabled={!!busy} aria-label={`Recuperar “${d.label}”`}
+                      onClick={() => run(b.batch, () => onRestore(b.batch), `“${d.label}” voltou para a lista.`)}>
                       <RotateCcw size={12} /> {busy === b.batch ? "Recuperando..." : "Recuperar"}
                     </button>
-                    <button type="button" className="icon-button trash-purge" disabled={!!busy} aria-label={`Excluir de vez “${first.title}”`} title="Excluir de vez"
+                    <button type="button" className="icon-button trash-purge" disabled={!!busy} aria-label={`Excluir de vez “${d.label}”`} title="Excluir de vez"
                       onClick={() => {
-                        if (!window.confirm(`Excluir “${first.title}” de vez? Não dá para recuperar depois.`)) return;
-                        run(b.batch, () => onPurge(b.batch), `“${first.title}” foi excluído de vez.`);
+                        if (!window.confirm(`Excluir “${d.label}” de vez? Não dá para recuperar depois.`)) return;
+                        run(b.batch, () => onPurge(b.batch), `“${d.label}” foi excluído de vez.`);
                       }}>
                       <Trash2 size={14} />
                     </button>

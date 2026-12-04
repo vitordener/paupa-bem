@@ -1124,4 +1124,31 @@ html[data-theme="dark"] .wk-readout {
 html[data-theme="dark"] .wk-readout b {
     color: var(--ink)
 }
+html[data-theme="dark"] .select-bar {
+    background: #222624;
+    border: 1px solid #25332b
+}
+html[data-theme="dark"] .select-count {
+    color: #b0c0b6
+}
+html[data-theme="dark"] .select-count b {
+    color: var(--ink)
+}
+html[data-theme="dark"] .select-bar .select-delete {
+    color: #f58169;
+    border-color: #4c342f;
+    background: #1e1e1e
+}
+html[data-theme="dark"] .row-check {
+    border: 1.5px solid #4b5550;
+    color: #1e1e1e;
+    background: #1e1e1e
+}
+html[data-theme="dark"] .row-selected,html[data-theme="dark"] .row-selected:hover,html[data-theme="dark"] .row-selected:focus {
+    background: #222624
+}
+html[data-theme="dark"] .row-selected .row-check {
+    background: var(--green);
+    border-color: var(--green)
+}
 html[data-theme="dark"]{--bg:#121413}

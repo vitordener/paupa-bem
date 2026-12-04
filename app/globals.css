@@ -452,3 +452,15 @@ button.transaction-row:hover{background:#f6faf7}button.transaction-row:focus-vis
 .wk-foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 12px;margin-top:9px;font-size:10px;color:#7c8983}
 .wk-legend{display:flex;gap:10px}.wk-legend span{display:flex;align-items:center;gap:5px}.wk-legend i{width:8px;height:8px;border-radius:2px;display:inline-block}
 .wk-readout{margin:0;color:#536158}.wk-readout b{color:var(--ink)}
+/* Selecionar vários */
+.select-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:#f2f8f4;border:1px solid #dcefe3;border-radius:10px;padding:8px 10px;margin:4px 0 8px}
+.select-count{flex:1;min-width:140px;font-size:11px;color:#536158}.select-count b{color:var(--ink)}
+.select-bar .select-delete{color:#c4553f;border-color:#f3d2ca;background:#fff}
+.select-bar .select-delete:disabled{opacity:.5;cursor:default}
+.select-error{flex-basis:100%;margin:0;padding:6px 9px}
+.row-check{width:18px;height:18px;border:1.5px solid #b9c4be;border-radius:5px;display:grid;place-items:center;flex-shrink:0;color:#fff;background:#fff}
+.row-selected,.row-selected:hover,.row-selected:focus{background:#f2f8f4}.row-selected .row-check{background:var(--green);border-color:var(--green)}
+.transaction-row:disabled{opacity:.45;cursor:default}
+@media(max-width:760px){.select-bar{position:sticky;top:8px;z-index:3;box-shadow:0 4px 14px #10251d14}}
+.transaction-row{-webkit-tap-highlight-color:transparent}
+@media(max-width:760px){.select-count{flex-basis:100%}}

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarRange, ChevronLeft, ChevronRight, Download, FileText, SlidersHorizontal, Home as HomeIcon, Paperclip, Bell, FileUp,
-  Landmark, LayoutDashboard, LogOut, Pencil, Trash2, PiggyBank, Plus, Repeat, Search, Sparkles, Split, Star, Tags, TrendingUp, Wallet, X,
+  Check, Landmark, LayoutDashboard, ListChecks, LogOut, Pencil, Trash2, PiggyBank, Plus, Repeat, Search, Sparkles, Split, Star, Tags, TrendingUp, Wallet, X,
 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import { authLinkError, hasSupabaseConfig, openedFromRecoveryLink, supabase } from "@/lib/supabase";
@@ -84,6 +84,10 @@ export default function Home() {
   const [filters, setFilters] = useState<ListFilters>(NO_FILTERS);
   const [showFilters, setShowFilters] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  // Modo de seleção: escolher vários lançamentos para excluir de uma vez.
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [selectError, setSelectError] = useState("");
   const [period, setPeriod] = useState<Period>(currentMonth);
   // Categoria escolhida no gráfico de gastos (filtra a lista).
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
@@ -470,6 +474,37 @@ export default function Home() {
     await reload();
   }
 
+  function stopSelecting() {
+    setSelecting(false);
+    setSelected(new Set());
+    setSelectError("");
+  }
+
+  /** Marca ou desmarca; parte de compra dividida vai junto com as outras partes. */
+  function toggleSelected(t: Transaction) {
+    const group = t.split ? transactions.filter(x => x.split === t.split).map(x => x.id) : [t.id];
+    setSelected(prev => {
+      const next = new Set(prev);
+      const on = !prev.has(t.id);
+      for (const id of group) { if (on) next.add(id); else next.delete(id); }
+      return next;
+    });
+  }
+
+  async function deleteSelected() {
+    const removed = transactions.filter(t => selected.has(t.id));
+    if (!removed.length) return;
+    setSelectError("");
+    try {
+      await trashItems(removed, removed.length === 1
+        ? `“${shortTitle(removed[0].title)}” foi para a lixeira.`
+        : `${removed.length} lançamentos foram para a lixeira.`);
+      stopSelecting();
+    } catch (e) {
+      setSelectError(e instanceof StoreError ? e.message : "Não foi possível excluir agora. Tente novamente.");
+    }
+  }
+
   async function deleteTransaction(t: Transaction) {
     await trashItems([t], `“${shortTitle(t.title)}” foi para a lixeira.`);
   }
@@ -658,7 +693,12 @@ export default function Home() {
             <div className="panel transactions-panel">
               <div className="panel-heading">
                 <div><h2>Movimentações{accountFilter && <> · {accountFilterName}</>}{categoryFilter && <> · {filterName}</>}</h2><p>{period === ALL ? "Todas as suas entradas e saídas." : `Entradas e saídas de ${monthLabel(period).toLowerCase()}.`}</p></div>
-                {visible.length > 8 && <button type="button" className="text-button" onClick={() => setShowAll(v => !v)}>{showAll ? "Ver menos" : `Ver todas (${visible.length})`}</button>}
+                <div className="panel-actions">
+                  {loaded && !loadError && (selecting
+                    ? <button type="button" className="text-button" onClick={stopSelecting}>Cancelar seleção</button>
+                    : visibleTx.length > 0 && <button type="button" className="text-button" onClick={() => setSelecting(true)}><ListChecks size={13} className="inline-icon"/> Selecionar</button>)}
+                  {visible.length > 8 && <button type="button" className="text-button" onClick={() => setShowAll(v => !v)}>{showAll ? "Ver menos" : `Ver todas (${visible.length})`}</button>}
+                </div>
               </div>
               <div className="table-tools">
                 {accountFilter && <button type="button" className="chip chip-active" onClick={() => changeAccountFilter(null)} aria-label={`Remover filtro ${accountFilterName}`}>{accountFilterName} <X size={12}/></button>}
@@ -723,6 +763,32 @@ export default function Home() {
                   {listExpense > 0 && <span>Saídas <b>{money(listExpense)}</b></span>}
                 </p>
               )}
+              {selecting && (() => {
+                const chosen = transactions.filter(t => selected.has(t.id));
+                const out = chosen.filter(t => t.kind === "expense").reduce((sum, t) => sum + t.amount, 0);
+                const inc = chosen.filter(t => t.kind === "income").reduce((sum, t) => sum + t.amount, 0);
+                const visibleIds = visibleTx.map(i => (i.type === "tx" ? i.t.id : ""));
+                const allOn = visibleIds.length > 0 && visibleIds.every(id => selected.has(id));
+                return (
+                  <div className="select-bar" role="region" aria-label="Lançamentos selecionados">
+                    <span className="select-count" role="status">
+                      <b>{chosen.length}</b> {chosen.length === 1 ? "selecionado" : "selecionados"}
+                      {out > 0 && <> · saídas {money(out)}</>}{inc > 0 && <> · entradas {money(inc)}</>}
+                    </span>
+                    <button type="button" className="chip" onClick={() => {
+                      const next = new Set(selected);
+                      for (const item of visibleTx) if (item.type === "tx") { if (allOn) next.delete(item.t.id); else next.add(item.t.id); }
+                      // Compra dividida: todas as partes juntas.
+                      for (const t of transactions) if (t.split && transactions.some(x => x.split === t.split && next.has(x.id))) { if (allOn) next.delete(t.id); else next.add(t.id); }
+                      setSelected(next);
+                    }}>{allOn ? "Desmarcar todos" : `Marcar todos (${visibleTx.length})`}</button>
+                    <button type="button" className="chip select-delete" disabled={chosen.length === 0} onClick={deleteSelected}>
+                      <Trash2 size={12}/> Excluir{chosen.length > 0 && ` (${chosen.length})`}
+                    </button>
+                    {selectError && <span className="form-error select-error" role="alert">{selectError}</span>}
+                  </div>
+                );
+              })()}
               <div className="transaction-list">
                 {!loaded ? <div className="empty">Carregando...</div>
                   : visible.length === 0 ? <div className="empty">{emptyMessage}{term && period !== ALL && (
@@ -733,7 +799,7 @@ export default function Home() {
                       const tr = item.tr;
                       const sign = accountFilter ? (tr.fromId === accountFilter ? "−" : "+") : "";
                       return (
-                        <button type="button" className="transaction-row" key={tr.id} onClick={() => setTransferForm(tr)} title="Editar ou excluir">
+                        <button type="button" className="transaction-row" key={tr.id} onClick={() => setTransferForm(tr)} title={selecting ? "Transferências não entram na seleção" : "Editar ou excluir"} disabled={selecting}>
                           <div className="transaction-symbol transfer"><ArrowLeftRight size={17}/></div>
                           <div className="transaction-info"><b>{tr.note || "Transferência"}</b><span>{accountLabel(tr.fromId)} → {accountLabel(tr.toId)} · {new Date(`${tr.date}T12:00:00`).toLocaleDateString("pt-BR")}</span></div>
                           <strong className="amount-transfer">{sign && `${sign} `}{money(tr.amount)}</strong>
@@ -742,7 +808,10 @@ export default function Home() {
                     }
                     const t = item.t;
                     return (
-                    <button type="button" className="transaction-row" key={t.id} onClick={() => setForm(t)} title="Editar ou excluir">
+                    <button type="button" className={`transaction-row${selecting && selected.has(t.id) ? " row-selected" : ""}`} key={t.id}
+                      onClick={() => (selecting ? toggleSelected(t) : setForm(t))} title={selecting ? undefined : "Editar ou excluir"}
+                      {...(selecting ? { role: "checkbox", "aria-checked": selected.has(t.id) } : {})}>
+                      {selecting && <span className="row-check" aria-hidden="true">{selected.has(t.id) && <Check size={12}/>}</span>}
                       <div className={`transaction-symbol ${t.kind}`}>{t.kind === "income" ? <ArrowDownLeft size={18}/> : <ArrowUpRight size={18}/>}</div>
                       <div className="transaction-info"><b>{t.title}{t.installment && <span className="row-installment"> {t.installment.number}/{t.installment.total}</span>}{t.split && <Split size={11} className="row-split" aria-label="Parte de uma compra dividida" />}{t.receipt && <Paperclip size={11} className="row-receipt" aria-label="Com comprovante" />}</b><span>{t.recurringId && <Repeat size={10} className="row-repeat" aria-label="Recorrente" />}{nameOf(t.categoryId)}{t.accountId && accountNames.has(t.accountId) && <> · {accountNames.get(t.accountId)}</>} · {new Date(`${t.date}T12:00:00`).toLocaleDateString("pt-BR")}</span></div>
                       <strong className={t.kind === "income" ? "amount-in" : "amount-out"}>{t.kind === "income" ? "+" : "−"} {money(t.amount)}</strong>
