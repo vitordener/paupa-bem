@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { ArrowDownLeft, ArrowLeft, ArrowUpRight, CircleCheck, FileUp, History, Plus, Trash2, WandSparkles, X } from "lucide-react";
+import { ArrowDownLeft, ArrowLeft, ArrowUpRight, CircleCheck, FileUp, History, Pencil, Plus, Trash2, WandSparkles, X } from "lucide-react";
 import { money, sortCategories, type Account, type Category, type Transaction, type TransactionInput } from "@/lib/finance";
 import {
   decodeStatement, isDuplicate, looksLikeTransfer, matchRule, normalizePattern, parseStatement, StatementError, suggestCategory, suggestPattern,
@@ -29,7 +29,7 @@ type Row = {
   /** A pessoa mexeu na linha (categoria ou marcação): regras novas não desfazem. */
   touched: boolean;
 };
-type Draft = { pattern: string; kind: Kind; categoryId: string; fromKey: number | null };
+type Draft = { pattern: string; kind: Kind; categoryId: string; fromKey: number | null; editing?: ImportRule };
 
 const SKIP = "";
 const brDate = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}`;
@@ -50,7 +50,7 @@ function decorate(r: Row, rules: Omit<ImportRule, "id">[], validIds: Set<string>
 
 /** Importar extrato do banco (OFX ou CSV): escolher o arquivo, revisar e importar. */
 export default function ImportModal({
-  accounts, categories, transactions, defaultAccountId, rules, onSaveRule, onDeleteRule, onRecategorize, onImport, onClose,
+  accounts, categories, transactions, defaultAccountId, rules, onSaveRule, onDeleteRule, onRecategorize, onImport, onClose, rulesOnly = false,
 }: {
   /** Muda a categoria de lançamentos já feitos (aplicar uma regra ao passado). */
   onRecategorize: (ids: string[], categoryId: string) => Promise<void>;
@@ -61,6 +61,8 @@ export default function ImportModal({
   rules: ImportRule[];
   onSaveRule: (input: Omit<ImportRule, "id">) => Promise<ImportRule>;
   onDeleteRule: (id: string) => Promise<void>;
+  /** Abre direto na lista de regras (sem importar extrato). */
+  rulesOnly?: boolean;
   onImport: (inputs: TransactionInput[]) => Promise<void>;
   onClose: () => void;
 }) {
@@ -71,7 +73,7 @@ export default function ImportModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<number | null>(null);
-  const [showRules, setShowRules] = useState(false);
+  const [showRules, setShowRules] = useState(rulesOnly);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [ruleError, setRuleError] = useState("");
   const [ruleBusy, setRuleBusy] = useState(false);
@@ -171,7 +173,13 @@ export default function ImportModal({
     setRuleError("");
     try {
       const saved = await onSaveRule({ pattern: draftPattern, kind: draft.kind, categoryId: draft.categoryId || null });
-      const next = [...rules.filter(r => !(r.kind === saved.kind && r.pattern === saved.pattern)), saved];
+      let next = [...rules.filter(r => !(r.kind === saved.kind && r.pattern === saved.pattern)), saved];
+      // Editando com outro texto: a regra antiga sai (com o mesmo texto ela já foi trocada).
+      const old = draft.editing;
+      if (old && old.pattern !== saved.pattern) {
+        await onDeleteRule(old.id);
+        next = next.filter(r => r.id !== old.id);
+      }
       // Vale na hora para as linhas deste extrato que a regra pega (inclusive as que a pessoa mexeu).
       setRows(rs => rs && rs.map(r => (matchRule(r.title, r.kind, next)?.id === saved.id ? decorate(r, next, validIds) : r)));
       setDraft(null);
@@ -230,9 +238,9 @@ export default function ImportModal({
   })() : offerDone ? <p className="form-info im-offer-done" role="status"><CircleCheck size={13} className="inline-icon" /> {offerDone}</p> : null;
 
   const ruleEditor = draft && (
-    <div className="im-rule-form" role="group" aria-label="Nova regra">
-      <b>{draft.fromKey === null ? "Nova regra" : "Criar regra a partir desta movimentação"}</b>
-      {draft.fromKey === null && (
+    <div className="im-rule-form" role="group" aria-label={draft.editing ? "Editar regra" : "Nova regra"}>
+      <b>{draft.editing ? `Editar regra “${draft.editing.pattern}”` : draft.fromKey === null ? "Nova regra" : "Criar regra a partir desta movimentação"}</b>
+      {draft.fromKey === null && !draft.editing && (
         <div className="segmented">
           {(["expense", "income"] as const).map(k => (
             <button key={k} type="button" className={`${k}-tab${draft.kind === k ? " selected" : ""}`}
@@ -252,6 +260,12 @@ export default function ImportModal({
           </select>
         </label>
       </div>
+      {!rows && draftPattern.length >= 2 && (() => {
+        const all = [...rules.filter(r => r.id !== draft.editing?.id && !(r.kind === draft.kind && r.pattern === draftPattern)),
+          { id: "draft", pattern: draftPattern, kind: draft.kind, categoryId: draft.categoryId || null }];
+        const n = transactions.filter(t => t.kind === draft.kind && matchRule(t.title, t.kind, all)?.id === "draft").length;
+        return <p className="im-rule-hits">{n === 0 ? "Nenhum lançamento seu tem esse texto ainda." : `Pegaria ${n} ${n === 1 ? "lançamento" : "lançamentos"} que você já tem.`}</p>;
+      })()}
       {rows && draftPattern.length >= 2 && (
         <p className="im-rule-hits">{draftHits === 0 ? "Nenhuma movimentação deste extrato tem esse texto." : `Vale para ${draftHits} ${draftHits === 1 ? "movimentação" : "movimentações"} deste extrato.`}</p>
       )}
@@ -267,16 +281,18 @@ export default function ImportModal({
     <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
       <div className={`modal import-modal${rows && done === null && !showRules ? " wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby="im-title">
         <div className="modal-head">
-          <div><span className="eyebrow">IMPORTAR</span><h2 id="im-title">{showRules ? "Regras de importação" : "Extrato do banco"}</h2></div>
+          <div><span className="eyebrow">{rulesOnly ? "REGRAS" : "IMPORTAR"}</span><h2 id="im-title">{showRules ? "Regras de importação" : "Extrato do banco"}</h2></div>
           <button type="button" className="icon-button" aria-label="Fechar" onClick={close}><X size={18} /></button>
         </div>
         {offerBox}
 
         {showRules ? (
           <>
-            <button type="button" className="text-button im-back" onClick={() => { setShowRules(false); setDraft(null); setRuleError(""); }}>
-              <ArrowLeft size={14} /> {rows ? "Voltar ao extrato" : "Voltar"}
-            </button>
+            {!rulesOnly && (
+              <button type="button" className="text-button im-back" onClick={() => { setShowRules(false); setDraft(null); setRuleError(""); }}>
+                <ArrowLeft size={14} /> {rows ? "Voltar ao extrato" : "Voltar"}
+              </button>
+            )}
             <p className="am-hint">Defina uma vez e as próximas importações já vêm certas. Ex.: <b>uber</b> → Transporte; <b>pix de maria</b> → Aluguel; <b>pagamento de fatura</b> → não importar.</p>
             {rules.length === 0 && !draft && <p className="empty">Nenhuma regra ainda.</p>}
             {rules.length > 0 && (
@@ -286,7 +302,13 @@ export default function ImportModal({
                     <span className={`transaction-symbol ${r.kind}`} aria-hidden="true">{r.kind === "income" ? <ArrowDownLeft size={13} /> : <ArrowUpRight size={13} />}</span>
                     <span className="im-rule-text">
                       <b>“{r.pattern}”</b>
-                      <small>{r.categoryId === null ? "não importar" : catName(r.categoryId)}</small>
+                      <small>
+                        {r.categoryId === null ? "não importar" : catName(r.categoryId)}
+                        {(() => {
+                          const n = transactions.filter(t => t.kind === r.kind && matchRule(t.title, t.kind, rules)?.id === r.id).length;
+                          return <> · {n === 0 ? "nenhum lançamento seu ainda" : `pega ${n} ${n === 1 ? "lançamento" : "lançamentos"}`}</>;
+                        })()}
+                      </small>
                     </span>
                     {(() => {
                       const n = pendingFor(r, rules).length;
@@ -295,6 +317,8 @@ export default function ImportModal({
                           title="Mudar a categoria dos lançamentos antigos que esta regra pega">Aplicar a {n} {n === 1 ? "antigo" : "antigos"}</button>
                       ) : null;
                     })()}
+                    <button type="button" className="icon-button" aria-label={`Editar regra ${r.pattern}`} disabled={!!draft}
+                      onClick={() => { setRuleError(""); setDraft({ pattern: r.pattern, kind: r.kind, categoryId: r.categoryId ?? SKIP, fromKey: null, editing: r }); }}><Pencil size={14} /></button>
                     <button type="button" className="icon-button" aria-label={`Excluir regra ${r.pattern}`} onClick={() => removeRule(r)}><Trash2 size={15} /></button>
                   </li>
                 ))}

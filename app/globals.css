@@ -522,3 +522,6 @@ button.transaction-row:hover{background:#f6faf7}button.transaction-row:focus-vis
 .saved-chip .saved-pin{display:inline-block;vertical-align:-1px;margin-right:4px;color:var(--green)}
 .saved-chip .saved-chip-on{color:var(--green)}
 .saved-info{font-size:11px;color:#536158}
+.im-rules button{-webkit-tap-highlight-color:transparent}
+.im-rules .icon-button:disabled{opacity:.4;cursor:default}
+@media(max-width:760px){.im-rules li{flex-wrap:wrap}.im-rule-text{flex:1 1 0;min-width:120px}.im-rule-text b{overflow-wrap:break-word;word-break:normal}.im-apply-old{order:5;flex-basis:100%;text-align:left;padding:2px 0 0 36px}}

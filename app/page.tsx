@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarRange, ChevronLeft, ChevronRight, Download, Pin, FileText, SlidersHorizontal, Home as HomeIcon, Paperclip, Bell, FileUp,
+  ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarRange, ChevronLeft, ChevronRight, Download, Pin, WandSparkles, FileText, SlidersHorizontal, Home as HomeIcon, Paperclip, Bell, FileUp,
   Check, Landmark, LayoutDashboard, ListChecks, LogOut, Pencil, Trash2, PiggyBank, Plus, Repeat, Search, Sparkles, Split, Star, Tags, TrendingUp, Wallet, X,
 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
@@ -76,6 +76,7 @@ export default function Home() {
   const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
   const [weeklyLimit, setWeeklyLimit] = useState<number | null>(null);
   const [ruleOffer, setRuleOffer] = useState<RuleOfferData | null>(null);
+  const [rulesOpen, setRulesOpen] = useState(false);
   // Atalho sendo renomeado (o campo aparece no lugar do botão).
   const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null);
   const renameBusy = useRef(false);
@@ -820,6 +821,10 @@ export default function Home() {
                 </button>
                 <button type="button" className="chip" onClick={() => setImporting(true)} disabled={!loaded || !!loadError}
                   title="Importar extrato do banco (OFX ou CSV)"><FileUp size={12}/> Importar</button>
+                <button type="button" className="chip" onClick={() => setRulesOpen(true)} disabled={!loaded || !!loadError}
+                  title="Regras que escolhem a categoria dos extratos importados" aria-label={`Regras de importação (${importRules.length})`}>
+                  <WandSparkles size={12}/> Regras{importRules.length > 0 && <span className="chip-count" aria-hidden="true">{importRules.length}</span>}
+                </button>
                 <button type="button" className="chip" onClick={exportCsv} disabled={!loaded || visible.length === 0}
                   title="Baixar a lista em planilha (abre no Excel)" aria-label={`Exportar ${visible.length} ${visible.length === 1 ? "movimentação" : "movimentações"} em CSV`}><Download size={12}/> CSV</button>
                 {trash.length > 0 && (
@@ -1014,9 +1019,9 @@ export default function Home() {
       </nav>
 
       {report && <AnnualReport transactions={transactions} categories={categories} onClose={() => setReport(false)} />}
-      {importing && <ImportModal accounts={accounts} categories={categories} transactions={transactions} defaultAccountId={accountFilter}
-        rules={importRules} onSaveRule={saveImportRule} onDeleteRule={deleteImportRule} onRecategorize={recategorize}
-        onImport={importTransactions} onClose={() => setImporting(false)} />}
+      {(importing || rulesOpen) && <ImportModal accounts={accounts} categories={categories} transactions={transactions} defaultAccountId={accountFilter}
+        rules={importRules} onSaveRule={saveImportRule} onDeleteRule={deleteImportRule} onRecategorize={recategorize} rulesOnly={rulesOpen}
+        onImport={importTransactions} onClose={() => { setImporting(false); setRulesOpen(false); }} />}
       {undo && <UndoToast key={undo.key} message={undo.message} seconds={7}
         onUndo={async () => {
           if (undo.batch) await restoreBatch(undo.batch);
