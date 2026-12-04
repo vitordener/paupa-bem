@@ -748,6 +748,24 @@ html[data-theme="dark"] .list-cat-fill {
 html[data-theme="dark"] .list-cats-group.income .list-cat-fill {
     background: var(--series-green)
 }
+html[data-theme="dark"] .list-cats-compare {
+    color: #94a29c
+}
+html[data-theme="dark"] .list-cats-compare b {
+    color: var(--ink)
+}
+html[data-theme="dark"] .list-cat-delta {
+    color: #94a29c
+}
+html[data-theme="dark"] .list-cat-delta.worse svg {
+    color: #f58169
+}
+html[data-theme="dark"] .list-cat-delta.better svg {
+    color: #65c598
+}
+html[data-theme="dark"] .list-cats-gone {
+    color: #757f79
+}
 html[data-theme="dark"] .list-cats-note {
     color: #757f79
 }

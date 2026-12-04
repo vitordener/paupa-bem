@@ -1,5 +1,5 @@
 // Testes da busca: node --no-warnings lib/search.test.ts
-import { matchSearch, parseSearch, totalsByCategory, type SearchItem } from "./search.ts";
+import { matchSearch, parseSearch, previousRange, totalsByCategory, withoutPeriod, type SearchItem } from "./search.ts";
 
 let fails = 0;
 const ok = (c: boolean, m: string) => { console.log(`${c ? "OK  " : "FAIL"} ${m}`); if (!c) fails++; };
@@ -99,5 +99,18 @@ const tot = totalsByCategory([
 ok(tot.expense.map(r => `${r.categoryId}:${r.amount}:${r.count}:${Math.round(r.share * 1000)}`).join() === "ali:320:2:931,tra:23.8:3:69", "saídas por categoria: " + tot.expense.map(r => `${r.categoryId}:${r.amount}:${r.count}:${Math.round(r.share * 1000)}`).join());
 ok(tot.income.length === 1 && tot.income[0].share === 1, "entradas por categoria");
 ok(totalsByCategory([]).expense.length === 0, "lista vazia");
+// Período anterior.
+const pr = (a: string, b: string) => JSON.stringify(previousRange(a, b));
+ok(pr("2026-12-01", "2026-12-31") === '{"from":"2026-11-01","to":"2026-11-30","label":"novembro"}', "mês → mês anterior: " + pr("2026-12-01", "2026-12-31"));
+ok(pr("2026-01-01", "2026-01-31") === '{"from":"2025-12-01","to":"2025-12-31","label":"dezembro"}', "janeiro → dezembro");
+ok(pr("2026-01-01", "2026-12-31") === '{"from":"2025-01-01","to":"2025-12-31","label":"2025"}', "ano → ano anterior");
+ok(pr("2026-09-01", "2026-11-30") === '{"from":"2026-06-01","to":"2026-08-31","label":"jun. a ago."}', "3 meses inteiros: " + pr("2026-09-01", "2026-11-30"));
+ok(pr("2026-11-05", "2026-12-04") === '{"from":"2026-10-06","to":"2026-11-04","label":"06/10 a 04/11"}', "30 dias: " + pr("2026-11-05", "2026-12-04"));
+ok(pr("2026-01-02", "2026-01-05") === '{"from":"2025-12-29","to":"2026-01-01","label":"29/12/2025 a 01/01"}', "vira o ano: " + pr("2026-01-02", "2026-01-05"));
+ok(pr("2026-12-04", "2026-12-04") === '{"from":"2026-12-03","to":"2026-12-03","label":"03/12"}', "um dia");
+ok(pr("2026-11-30", "2026-12-06") === '{"from":"2026-11-23","to":"2026-11-29","label":"23/11 a 29/11"}', "semana");
+const wp = withoutPeriod(parseSearch("saídas últimos 30 dias > 10", T));
+ok(wp.parts.length === 2 && !wp.fixedDate && wp.period === null, "sem período: tira só o período");
+ok(withoutPeriod(parseSearch("novembro", T)).fixedDate && withoutPeriod(parseSearch("15/11", T)).fixedDate && withoutPeriod(parseSearch("2025", T)).fixedDate, "datas fixas");
 if (fails) { console.log(`\n${fails} falha(s)`); process.exit(1); }
 console.log("\nTudo certo.");

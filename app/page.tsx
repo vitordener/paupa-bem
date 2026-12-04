@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarRange, ChevronLeft, ChevronRight, Download, Pin, WandSparkles, FileText, SlidersHorizontal, Home as HomeIcon, Paperclip, Bell, FileUp,
+  ArrowDown, ArrowDownLeft, ArrowUp, Minus, ArrowLeftRight, ArrowUpRight, CalendarRange, ChevronLeft, ChevronRight, Download, Pin, WandSparkles, FileText, SlidersHorizontal, Home as HomeIcon, Paperclip, Bell, FileUp,
   ChartPie, Check, Landmark, LayoutDashboard, ListChecks, LogOut, Pencil, Trash2, PiggyBank, Plus, Repeat, Search, Sparkles, Split, Star, Tags, TrendingUp, Wallet, X,
 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
@@ -40,7 +40,7 @@ import GoalDetail from "@/app/components/GoalDetail";
 import TransactionModal from "@/app/components/TransactionModal";
 import UndoToast from "@/app/components/UndoToast";
 import TrashModal from "@/app/components/TrashModal";
-import { matchSearch, parseSearch, totalsByCategory } from "@/lib/search";
+import { matchSearch, parseSearch, previousRange, totalsByCategory, withoutPeriod } from "@/lib/search";
 
 type ListItem = { type: "tx"; t: Transaction } | { type: "tr"; tr: Transfer };
 const itemDate = (item: ListItem) => (item.type === "tx" ? item.t.date : item.tr.date);
@@ -237,15 +237,16 @@ export default function Home() {
   const shortDate = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}${d.slice(0, 4) === todayLocal().slice(0, 4) ? "" : `/${d.slice(0, 4)}`}`;
   const searchPeriodText = !searchPeriod || searchPeriod.from > searchPeriod.to ? ""
     : searchPeriod.from === searchPeriod.to ? shortDate(searchPeriod.from) : `${shortDate(searchPeriod.from)} a ${shortDate(searchPeriod.to)}`;
+  const txSearchItem = (t: Transaction) => ({
+    text: `${t.title} ${nameOf(t.categoryId)} ${t.accountId ? accountLabel(t.accountId) : ""} ${t.installment ? `parcela ${t.installment.number}/${t.installment.total}` : ""} ${t.split ? "dividida" : ""}`,
+    kind: t.kind, amount: t.amount, date: t.date,
+  });
   const visibleTx: ListItem[] = (searchPeriod ? transactions : inPeriod)
     .filter(t =>
       (!categoryFilter || t.categoryId === categoryFilter) &&
       (!accountFilter || t.accountId === accountFilter) &&
       matchesFilters(t.kind, t.amount, t.date, filters) &&
-      matchSearch(parsedSearch, {
-        text: `${t.title} ${nameOf(t.categoryId)} ${t.accountId ? accountLabel(t.accountId) : ""} ${t.installment ? `parcela ${t.installment.number}/${t.installment.total}` : ""} ${t.split ? "dividida" : ""}`,
-        kind: t.kind, amount: t.amount, date: t.date,
-      }))
+      matchSearch(parsedSearch, txSearchItem(t)))
     .map(t => ({ type: "tx", t }));
   // Transferências não têm categoria: somem quando há filtro de categoria.
   const visibleTr: ListItem[] = categoryFilter ? [] : transfers
@@ -285,7 +286,29 @@ export default function Home() {
   // Resumo por categoria do que a lista mostra (busca, filtros, conta).
   const [catSummary, setCatSummary] = useState(false);
   const listTotals = totalsByCategory(visibleTx.flatMap(i => (i.type === "tx" ? [i.t] : [])));
-  const canSummarize = listTotals.expense.length + listTotals.income.length >= 2 || (!!categoryFilter && visibleTx.length > 0);
+  // Comparação com o período anterior: precisa de um intervalo de datas fechado (mês escolhido, período da busca
+  // ou datas dos filtros) e de uma busca que não fixe datas ("novembro", "15/11").
+  const compare = (() => {
+    if (!catSummary) return null;
+    let from: string | null = null, to: string | null = null;
+    if (searchPeriod) { from = searchPeriod.from; to = searchPeriod.to; }
+    else if (period !== ALL) { from = `${period}-01`; to = monthEnd(period); }
+    if (filters.from && (!from || filters.from > from)) from = filters.from;
+    if (filters.to && (!to || filters.to < to)) to = filters.to;
+    const rest = withoutPeriod(parsedSearch);
+    if (!from || !to || from > to || rest.fixedDate) return null;
+    const prev = previousRange(from, to);
+    const noDates = { ...filters, from: null, to: null };
+    const items = transactions.filter(t =>
+      t.date >= prev.from && t.date <= prev.to &&
+      (!accountFilter || t.accountId === accountFilter) &&
+      matchesFilters(t.kind, t.amount, t.date, noDates) &&
+      matchSearch(rest, txSearchItem(t)));
+    const totals = totalsByCategory(items);
+    const byKey = new Map([...totals.expense, ...totals.income].map(r => [r.categoryId, r.amount]));
+    return { label: prev.label, byKey, totals };
+  })();
+  const canSummarize = listTotals.expense.length + listTotals.income.length > 0;
 
   function changeFilters(next: ListFilters) {
     setFilters(next);
@@ -911,6 +934,7 @@ export default function Home() {
               )}
               {loaded && listFiltered && visible.length > 0 && canSummarize && catSummary && (
                 <div id="list-cats" className="list-cats">
+                  {compare && <p className="list-cats-compare">Comparado com <b>{compare.label}</b>, com a mesma busca e filtros.</p>}
                   {([["expense", "Saídas", listTotals.expense], ["income", "Entradas", listTotals.income]] as const).map(([kind, label, rows]) => rows.length > 0 && (
                     <section key={kind} className={`list-cats-group ${kind}`} aria-label={`${label} por categoria`}>
                       <h3>{label} por categoria</h3>
@@ -918,10 +942,18 @@ export default function Home() {
                         {rows.map(r => {
                           const pctText = r.share >= 0.995 ? "100%" : r.share < 0.01 ? "<1%" : `${Math.round(r.share * 100)}%`;
                           const on = categoryFilter === r.categoryId;
+                          const before = compare ? compare.byKey.get(r.categoryId) ?? 0 : null;
+                          const diff = before === null ? 0 : Math.round((r.amount - before) * 100) / 100;
+                          // Para saídas, gastar mais é o lado ruim; para entradas, o contrário.
+                          const tone = before === null || diff === 0 ? "same" : (diff > 0) === (kind === "expense") ? "worse" : "better";
+                          const deltaText = before === null ? ""
+                            : before === 0 ? "nada nessa categoria antes"
+                            : diff === 0 ? "igual ao período anterior"
+                            : `${money(Math.abs(diff))} a ${diff > 0 ? "mais" : "menos"} (antes ${money(before)})`;
                           return (
                             <li key={r.categoryId}>
                               <button type="button" className={`list-cat-row${on ? " on" : ""}`} aria-pressed={on}
-                                aria-label={`${nameOf(r.categoryId)}: ${money(r.amount)}, ${pctText} das ${label.toLowerCase()}, ${r.count} ${r.count === 1 ? "lançamento" : "lançamentos"}`}
+                                aria-label={`${nameOf(r.categoryId)}: ${money(r.amount)}, ${pctText} das ${label.toLowerCase()}, ${r.count} ${r.count === 1 ? "lançamento" : "lançamentos"}${deltaText ? `; ${deltaText}` : ""}`}
                                 title={on ? "Ver todas as categorias de novo" : "Ver só os lançamentos desta categoria"}
                                 onClick={() => changeCategoryFilter(on ? null : r.categoryId)}>
                                 <span className="list-cat-name">{nameOf(r.categoryId)}</span>
@@ -929,11 +961,23 @@ export default function Home() {
                                 <b>{money(r.amount)}</b>
                                 <span className="list-cat-pct">{pctText}</span>
                                 <span className="list-cat-track" aria-hidden="true"><span className="list-cat-fill" style={{ width: `${Math.max(r.share * 100, 1)}%` }}/></span>
+                                {deltaText && (
+                                  <span className={`list-cat-delta ${tone}`} aria-hidden="true">
+                                    {tone === "same" ? <Minus size={11}/> : diff > 0 ? <ArrowUp size={11}/> : <ArrowDown size={11}/>} {deltaText}
+                                  </span>
+                                )}
                               </button>
                             </li>
                           );
                         })}
                       </ul>
+                      {compare && (() => {
+                        // Categorias que tinham valor antes e agora não aparecem.
+                        const gone = compare.totals[kind].filter(p => !rows.some(r => r.categoryId === p.categoryId));
+                        return gone.length > 0 && (
+                          <p className="list-cats-gone">Nada agora em: {gone.map(g => `${nameOf(g.categoryId)} (antes ${money(g.amount)})`).join(" · ")}</p>
+                        );
+                      })()}
                     </section>
                   ))}
                   <p className="list-cats-note">{categoryFilter ? "Toque na categoria de novo para voltar a ver todas." : "Toque numa categoria para ver só os lançamentos dela."}</p>

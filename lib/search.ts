@@ -217,3 +217,38 @@ export function totalsByCategory(items: { categoryId: string; kind: "income" | "
   };
   return { expense: group("expense"), income: group("income") };
 }
+
+/**
+ * O período de mesmo tamanho logo antes de [from, to], para comparar.
+ * Mês inteiro → mês anterior; meses inteiros → os mesmos meses antes; ano inteiro → ano anterior; senão, os N dias antes.
+ * label: "outubro", "2025", "set. a nov." ou "06/10 a 04/11".
+ */
+export function previousRange(from: string, to: string): { from: string; to: string; label: string } {
+  const [fy, fm, fd] = from.split("-").map(Number);
+  const [ty, tm, td] = to.split("-").map(Number);
+  const monthsSpan = (ty * 12 + tm) - (fy * 12 + fm) + 1;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  if (fd === 1 && td === monthLast(ty, tm) && monthsSpan >= 1) {
+    if (monthsSpan === 12 && fm === 1) return { from: `${fy - 1}-01-01`, to: `${fy - 1}-12-31`, label: String(fy - 1) };
+    const start = addMonths(`${fy}-${pad(fm)}-01`, -monthsSpan);
+    const [ey, em] = addMonths(`${fy}-${pad(fm)}-01`, -1).split("-").map(Number);
+    const end = `${ey}-${pad(em)}-${pad(monthLast(ey, em))}`;
+    const name = (s: string) => MONTH_LABELS[Number(s.slice(5, 7)) - 1].toLowerCase();
+    const label = monthsSpan === 1 ? name(start) : `${name(start).slice(0, 3)}. a ${name(end).slice(0, 3)}.`;
+    return { from: start, to: end, label };
+  }
+  const days = Math.round((asDate(to).getTime() - asDate(from).getTime()) / 86_400_000) + 1;
+  const end = addDays(from, -1), start = addDays(from, -days);
+  const ddmmyy = (s: string) => `${ddmm(s)}${s.slice(0, 4) === to.slice(0, 4) ? "" : `/${s.slice(0, 4)}`}`;
+  return { from: start, to: end, label: start === end ? ddmmyy(start) : `${ddmmyy(start)} a ${ddmmyy(end)}` };
+}
+
+/** A busca sem as partes de período (para olhar o período anterior). fixedDate: a busca fixa datas ("novembro", "15/11"). */
+export function withoutPeriod(search: ParsedSearch): ParsedSearch & { fixedDate: boolean } {
+  return {
+    parts: search.parts.filter(p => p.type !== "period"),
+    labels: search.labels,
+    period: null,
+    fixedDate: search.parts.some(p => p.type === "month" || p.type === "day" || (p.type === "number" && p.year !== null)),
+  };
+}
