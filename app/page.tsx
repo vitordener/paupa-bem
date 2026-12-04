@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarRange, ChevronLeft, ChevronRight, Download, FileText, SlidersHorizontal, Home as HomeIcon, Paperclip, Bell, FileUp,
+  ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarRange, ChevronLeft, ChevronRight, Download, Pin, FileText, SlidersHorizontal, Home as HomeIcon, Paperclip, Bell, FileUp,
   Check, Landmark, LayoutDashboard, ListChecks, LogOut, Pencil, Trash2, PiggyBank, Plus, Repeat, Search, Sparkles, Split, Star, Tags, TrendingUp, Wallet, X,
 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
@@ -171,6 +171,9 @@ export default function Home() {
         setTransfers(data.transfers);
         setImportRules(data.importRules);
         setSavedSearches(data.savedSearches);
+        // Atalho padrão: a lista já abre filtrada (se ainda não houver busca digitada).
+        const preferred = data.savedSearches.find(x => x.isDefault);
+        if (preferred) setSearch(prev => prev || preferred.query);
         setWeeklyLimit(data.weeklyLimit);
         setTrash(data.trash);
       })
@@ -395,6 +398,20 @@ export default function Home() {
       setSavedSearches(prev => prev.filter(x => x.id !== item.id));
     } catch (e) {
       setSearchError(e instanceof StoreError ? e.message : "Não foi possível apagar a busca agora.");
+    }
+  }
+
+  const [searchInfo, setSearchInfo] = useState("");
+  async function toggleDefaultSearch(item: SavedSearch) {
+    const next = item.isDefault ? null : item.id;
+    setSearchError("");
+    setSearchInfo("");
+    try {
+      await store.setDefaultSearch(next);
+      setSavedSearches(prev => prev.map(x => ({ ...x, isDefault: x.id === next })));
+      setSearchInfo(next ? `A lista vai abrir com “${item.name ?? item.query}”.` : "A lista volta a abrir sem filtro.");
+    } catch (e) {
+      setSearchError(e instanceof StoreError ? e.message : "Não foi possível mudar o atalho padrão agora.");
     }
   }
 
@@ -825,7 +842,8 @@ export default function Home() {
                   ) : (
                     <span key={x.id} className={`saved-chip${x.query === currentSearch ? " active" : ""}`}>
                       <button type="button" aria-pressed={x.query === currentSearch} title={x.name ? `Busca: ${x.query}` : undefined}
-                        onClick={() => { setSearch(x.query === currentSearch ? "" : x.query); setShowAll(false); setSearchError(""); }}>{x.name ?? x.query}</button>
+                        onClick={() => { setSearch(x.query === currentSearch ? "" : x.query); setShowAll(false); setSearchError(""); setSearchInfo(""); }}>
+                        {x.isDefault && <Pin size={11} className="saved-pin" aria-hidden="true" />}{x.name ?? x.query}</button>
                       {x.query === currentSearch && (
                         <>
                           {savedSearches.length > 1 && (
@@ -836,6 +854,9 @@ export default function Home() {
                                 disabled={i === savedSearches.length - 1} onClick={() => moveSavedSearch(x, 1)}><ChevronRight size={12}/></button>
                             </>
                           )}
+                          <button type="button" className={`saved-chip-x saved-chip-edit${x.isDefault ? " saved-chip-on" : ""}`} aria-pressed={x.isDefault}
+                            aria-label={`Abrir a lista com o atalho ${x.name ?? x.query}`} title={x.isDefault ? "A lista abre com este atalho (toque para desfazer)" : "Abrir a lista com este atalho"}
+                            onClick={() => toggleDefaultSearch(x)}><Pin size={11}/></button>
                           <button type="button" className="saved-chip-x saved-chip-edit" aria-label={`Renomear o atalho ${x.name ?? x.query}`} title="Dar um nome"
                             onClick={() => { setSearchError(""); setRenaming({ id: x.id, value: x.name ?? x.query }); }}><Pencil size={11}/></button>
                         </>
@@ -850,6 +871,7 @@ export default function Home() {
                     </button>
                   )}
                   {searchError && <span className="form-error saved-error" role="alert">{searchError}</span>}
+                  {searchInfo && !searchError && <span className="saved-info" role="status">{searchInfo}</span>}
                 </div>
               )}
               {parsedSearch.labels.length > 0 ? (

@@ -1298,4 +1298,13 @@ html[data-theme="dark"] .rule-offer-old p span {
 html[data-theme="dark"] .rule-offer-applied {
     color: #b0c0b6
 }
+html[data-theme="dark"] .saved-chip .saved-pin {
+    color: var(--green)
+}
+html[data-theme="dark"] .saved-chip .saved-chip-on {
+    color: var(--green)
+}
+html[data-theme="dark"] .saved-info {
+    color: #b0c0b6
+}
 html[data-theme="dark"]{--bg:#121413}

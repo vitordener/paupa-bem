@@ -519,3 +519,6 @@ button.transaction-row:hover{background:#f6faf7}button.transaction-row:focus-vis
 .rule-offer-old svg{flex-shrink:0}
 .rule-offer-old p{margin:0;flex:1 1 220px;font-size:11px;line-height:1.5;color:#3d4a42}.rule-offer-old p span{color:#7c8983}
 .rule-offer-applied{font-size:11px;color:#536158}
+.saved-chip .saved-pin{display:inline-block;vertical-align:-1px;margin-right:4px;color:var(--green)}
+.saved-chip .saved-chip-on{color:var(--green)}
+.saved-info{font-size:11px;color:#536158}
