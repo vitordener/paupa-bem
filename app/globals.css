@@ -488,3 +488,17 @@ button.transaction-row:hover{background:#f6faf7}button.transaction-row:focus-vis
 .saved-chip .saved-chip-x:disabled{opacity:.35;cursor:default}.saved-chip .saved-chip-x:disabled:hover{color:#9aa49e}
 .saved-chip button{-webkit-tap-highlight-color:transparent}
 @media(max-width:760px){.saved-chip .saved-chip-x{padding:8px 10px 8px 6px}.saved-chip .saved-chip-edit{padding:8px 6px}.saved-chip button:first-child{padding:8px 4px 8px 12px}}
+.rule-offer{border:1px solid #cfe6d8;background:#f4faf6;border-radius:12px;padding:12px 14px;margin:0 0 12px}
+.rule-offer-head{display:flex;align-items:flex-start;gap:9px;color:var(--green)}
+.rule-offer-head svg{flex-shrink:0;margin-top:2px}
+.rule-offer-head p{margin:0;flex:1;font-size:12px;line-height:1.5;color:#3d4a42}.rule-offer-head b{color:var(--ink)}
+.rule-offer .rule-offer-close{width:30px;height:30px;background:transparent;border-color:transparent;margin:-5px -6px 0 0}
+.rule-offer-list{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+.rule-offer-list form{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.rule-offer-list input{height:34px;min-width:0;flex:0 1 220px;border:1px solid #dbe8e0;border-radius:8px;padding:0 10px;font-size:12px;color:var(--ink);background:#fff;outline:0}
+.rule-offer-list input:focus{border-color:#78b99a;box-shadow:0 0 0 3px #16845a14}
+.rule-offer-meta{font-size:11px;color:#7c8983;flex:1 1 140px}
+.rule-offer-create{font-weight:700;color:var(--green)}
+.rule-offer-error{flex-basis:100%;margin:0}
+.rule-offer-done{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--green);font-weight:700}
+@media(max-width:760px){.rule-offer-list input{flex:1 1 100%;height:40px}.rule-offer-create{min-height:36px}}

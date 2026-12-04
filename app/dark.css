@@ -1215,4 +1215,34 @@ html[data-theme="dark"] .wk-limit-remove {
 html[data-theme="dark"] .saved-chip .saved-chip-x:disabled:hover {
     color: #757f79
 }
+html[data-theme="dark"] .rule-offer {
+    border: 1px solid #2b3b32;
+    background: #212522
+}
+html[data-theme="dark"] .rule-offer-head {
+    color: var(--green)
+}
+html[data-theme="dark"] .rule-offer-head p {
+    color: #c1d0c6
+}
+html[data-theme="dark"] .rule-offer-head b {
+    color: var(--ink)
+}
+html[data-theme="dark"] .rule-offer-list input {
+    border: 1px solid #2c3630;
+    color: var(--ink);
+    background: #1e1e1e
+}
+html[data-theme="dark"] .rule-offer-list input:focus {
+    border-color: #408164
+}
+html[data-theme="dark"] .rule-offer-meta {
+    color: #94a29c
+}
+html[data-theme="dark"] .rule-offer-create {
+    color: var(--green)
+}
+html[data-theme="dark"] .rule-offer-done {
+    color: var(--green)
+}
 html[data-theme="dark"]{--bg:#121413}

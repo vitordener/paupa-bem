@@ -26,6 +26,7 @@ import ListFiltersPanel from "@/app/components/ListFiltersPanel";
 import ImportModal from "@/app/components/ImportModal";
 import type { ImportRule } from "@/lib/statement";
 import NotificationsModal from "@/app/components/NotificationsModal";
+import RuleOffer, { suggestRules, type RuleOfferData } from "@/app/components/RuleOffer";
 import ThemeToggle from "@/app/components/ThemeToggle";
 import InstallPrompt from "@/app/components/InstallPrompt";
 import EvolutionChart from "@/app/components/EvolutionChart";
@@ -74,6 +75,7 @@ export default function Home() {
   const [importRules, setImportRules] = useState<ImportRule[]>([]);
   const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
   const [weeklyLimit, setWeeklyLimit] = useState<number | null>(null);
+  const [ruleOffer, setRuleOffer] = useState<RuleOfferData | null>(null);
   // Atalho sendo renomeado (o campo aparece no lugar do botão).
   const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null);
   const renameBusy = useRef(false);
@@ -533,8 +535,11 @@ export default function Home() {
       setUndo({
         key: Date.now(),
         message: `${n === 1 ? "1 lançamento foi" : `${n} lançamentos foram`} para “${shortTitle(cat.name)}”.${skipped ? " Compras divididas ficaram de fora." : ""}`,
-        revert: async () => { for (const [old, ids] of before) await recategorize(ids, old); },
+        revert: async () => { setRuleOffer(null); for (const [old, ids] of before) await recategorize(ids, old); },
       });
+      // Oferece uma regra para os próximos extratos virem já nessa categoria.
+      const suggestions = suggestRules(items, cat.kind, cat.id, importRules, nameOf);
+      setRuleOffer(suggestions.length ? { kind: cat.kind, categoryId: cat.id, categoryName: cat.name, suggestions } : null);
       stopSelecting();
     } catch (e) {
       setSelectError(e instanceof StoreError ? e.message : "Não foi possível mudar a categoria agora.");
@@ -847,6 +852,10 @@ export default function Home() {
                   {listIncome > 0 && <span>Entradas <b>{money(listIncome)}</b></span>}
                   {listExpense > 0 && <span>Saídas <b>{money(listExpense)}</b></span>}
                 </p>
+              )}
+              {ruleOffer && !selecting && (
+                <RuleOffer key={`${ruleOffer.categoryId}-${ruleOffer.suggestions.map(x => x.pattern).join("|")}`} offer={ruleOffer}
+                  onCreate={saveImportRule} onClose={() => setRuleOffer(null)} />
               )}
               {selecting && (() => {
                 const chosen = transactions.filter(t => selected.has(t.id));
