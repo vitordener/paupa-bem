@@ -35,6 +35,8 @@ No modo demonstração (sem `.env.local`), `npm run e2e:demo` roda:
 
 No modo real (com `.env.local`), `npm run e2e:real` roda `e2e/notifications.real.mjs`: entra com uma conta de teste e confere a prévia do resumo de domingo (texto na tela, escolha da semana, o que vai para a função e o erro sem aparelho). Finge as notificações ativadas e responde no lugar da função, então não envia nada de verdade. O login vem das variáveis `E2E_EMAIL` e `E2E_PASSWORD` (sem elas, o teste é pulado); use uma conta só para testes, nunca a sua.
 
+No GitHub, o fluxo `.github/workflows/testes.yml` roda tudo isso sozinho a cada envio para a `main` e em pull requests: `npm test` (todos os testes de unidade), `npm run lint`, `npm run typecheck`, confere se o `app/dark.css` está em dia, faz o build no modo demonstração e roda `npm run e2e:demo`. Não usa o banco nem senhas (o teste do modo real fica só para rodar à mão). O resultado aparece na aba Actions do repositório e ao lado de cada commit.
+
 Precisa do pacote `playwright` com o Chromium instalados na máquina (não fica nas dependências do app, para não pesar o deploy).
 
 ## Supabase (login e banco de dados)

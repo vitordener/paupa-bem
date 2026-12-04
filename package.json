@@ -7,6 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run -s test:receipt && npm run -s test:statement && npm run -s test:report && npm run -s test:search && npm run -s test:week && npm run -s test:weekly-push && npm run -s test:week-preview",
     "dark-css": "node scripts/gen-dark-css.mjs",
     "prebuild": "node scripts/copy-ocr.mjs",
     "predev": "node scripts/copy-ocr.mjs",

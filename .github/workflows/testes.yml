@@ -1,0 +1,61 @@
+# Testes a cada envio para o GitHub (e em pull requests): unidade, lint, tipos, build e testes de tela.
+# Roda no modo demonstração (sem .env.local): não usa o banco nem nenhuma senha.
+name: Testes
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Testes de unidade
+        run: npm test
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Tipos
+        run: npm run typecheck
+
+      - name: Modo escuro em dia com o globals.css
+        run: |
+          npm run dark-css
+          git diff --exit-code app/dark.css || { echo "Rode npm run dark-css e envie o app/dark.css atualizado."; exit 1; }
+
+      - name: Build (modo demonstração)
+        run: npm run build
+
+      - name: Instalar Playwright e Chromium
+        # Fora do package.json para não pesar o deploy.
+        run: |
+          npm install --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium
+
+      - name: Testes de tela
+        run: |
+          npx next start -p 3100 > next.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:3100/ > /dev/null && break; sleep 1; done
+          npm run e2e:demo
+
+      - name: Log do servidor (se falhar)
+        if: failure()
+        run: cat next.log || true
