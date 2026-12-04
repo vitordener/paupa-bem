@@ -14,7 +14,8 @@
     "test:statement": "node --no-warnings lib/statement.test.ts",
     "test:report": "node --no-warnings lib/report.test.ts",
     "test:search": "node --no-warnings lib/search.test.ts",
-    "test:week": "node --no-warnings lib/week.test.ts"
+    "test:week": "node --no-warnings lib/week.test.ts",
+    "test:weekly-push": "node --no-warnings supabase/functions/monthly-summary/weekly.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",

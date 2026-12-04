@@ -8,11 +8,13 @@
 //  - {"mode":"weekly-limit","alerts":[...]} com o cabeçalho x-cron-secret: aviso do teto da semana (80% ou 100%),
 //    pedido pelo próprio banco quando um lançamento faz o gasto da semana passar do nível. Com "category":
 //    o teto da semana só daquela categoria.
-//  - {"mode":"weekly"} com o cabeçalho x-cron-secret: todo domingo, a semana (segunda a domingo) comparada com a anterior.
+//  - {"mode":"weekly"} com o cabeçalho x-cron-secret: todo domingo, a semana (segunda a domingo) comparada com a anterior,
+//    com o teto que valia na semana e como terminou cada categoria com teto (texto em weekly.ts).
 //  - {"mode":"purge"} com o cabeçalho x-cron-secret: todo dia, apaga da lixeira o que passou de 30 dias e as fotos sem uso.
 //  - "hour" (9 ou 20) nos modos agendados: só para quem escolheu receber nesse horário (sem "hour" = 9).
 import { createClient } from "npm:@supabase/supabase-js@2.49.1";
 import webpush from "npm:web-push@3.6.7";
+import { weeklyMessage, type Week } from "./weekly.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -152,39 +154,11 @@ function dueMessage(items: Due[]) {
   return { title: `${items.length} contas vencem ${inDays}`, body: `${when[0].toUpperCase()}${when.slice(1)}: ${list}. Total ${money(total)}.`, url };
 }
 
-type Week = { user_id: string; expense: number; income: number; prev_expense: number | null; top_category: string | null; top_amount: number | null; tx_count: number; weekly_limit: number | null };
-
 /** Domingo que fecha a semana: hoje, se for domingo; senão, o último domingo. */
 function lastSunday(today: string) {
   const d = new Date(`${today}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() - d.getUTCDay());
   return d.toISOString().slice(0, 10);
-}
-const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
-
-function weeklyMessage(w: Week, end: string) {
-  const start = new Date(`${end}T12:00:00Z`);
-  start.setUTCDate(start.getUTCDate() - 6);
-  const title = `Sua semana (${ddmm(start.toISOString().slice(0, 10))} a ${ddmm(end)})`;
-  const url = `/?mes=${end.slice(0, 7)}`;
-  const expense = Number(w.expense), income = Number(w.income);
-  if (w.tx_count === 0) return { title, body: "Nenhuma movimentação lançada nesta semana. Que tal lançar seus gastos para não perder o controle?", url };
-  if (expense === 0) return { title, body: `Nenhum gasto nesta semana${income > 0 ? ` e você recebeu ${money(income)}` : ""}. Boa!`, url };
-  let spent = `Você gastou ${money(expense)}`;
-  const prev = w.prev_expense === null ? 0 : Number(w.prev_expense);
-  if (prev > 0) {
-    const diff = Math.round(((expense - prev) / prev) * 100);
-    spent += diff === 0 ? " (o mesmo que a semana anterior)" : ` (${Math.abs(diff)}% ${diff > 0 ? "a mais" : "a menos"} que a semana anterior)`;
-  }
-  const parts = [`${spent}.`];
-  const limit = w.weekly_limit === null ? 0 : Number(w.weekly_limit);
-  if (limit > 0) {
-    parts.push(expense <= limit
-      ? `Ficou dentro do teto de ${money(limit)} (sobraram ${money(limit - expense)}).`
-      : `Passou ${money(expense - limit)} do teto de ${money(limit)}.`);
-  }
-  if (w.top_category && w.top_amount) parts.push(`Maior gasto: ${w.top_category} (${money(Number(w.top_amount))}).`);
-  return { title, body: parts.join(" "), url };
 }
 
 type Sub = { id: string; user_id: string; endpoint: string; p256dh: string; auth: string };
@@ -274,7 +248,7 @@ Deno.serve(async req => {
   if (body.mode === "weekly") {
     if (req.headers.get("x-cron-secret") !== cfg.cron_secret) return json({ error: "unauthorized" }, 401);
     const end = typeof body.end === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.end) ? lastSunday(body.end) : lastSunday(brazilDate());
-    const { data: weeks, error: weekError } = await admin.rpc("weekly_push_summaries_v2", { p_end: end, p_hour: hour });
+    const { data: weeks, error: weekError } = await admin.rpc("weekly_push_summaries_v3", { p_end: end, p_hour: hour });
     if (weekError) return json({ error: "weekly" }, 500);
     const byUser = new Map(((weeks ?? []) as Week[]).map(w => [w.user_id, w]));
     if (!byUser.size) return json({ end, users: 0, ...stats });
