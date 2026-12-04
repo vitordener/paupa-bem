@@ -16,7 +16,8 @@
     "test:search": "node --no-warnings lib/search.test.ts",
     "test:week": "node --no-warnings lib/week.test.ts",
     "test:weekly-push": "node --no-warnings supabase/functions/monthly-summary/weekly.test.ts",
-    "e2e:demo": "node e2e/week.demo.mjs && node e2e/import.demo.mjs"
+    "e2e:demo": "node e2e/week.demo.mjs && node e2e/import.demo.mjs && node e2e/search.demo.mjs && node e2e/limits.demo.mjs",
+    "e2e:real": "node e2e/notifications.real.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",

@@ -21,10 +21,18 @@ A primeira versão funciona em modo demonstração e salva os lançamentos no ar
 
 ## Testes de tela
 
-Em `e2e/`, testes com Playwright que abrem o app no modo demonstração (sem `.env.local`) e conferem a tela no computador e no celular: o cartão "Esta semana" (`e2e/week.demo.mjs`) e a importação de extrato OFX e de fatura em CSV (`e2e/import.demo.mjs`, arquivos de exemplo em `e2e/fixtures/`). O relógio do navegador fica parado em sexta, 04/12/2026, 12h (Brasília), porque os dados de exemplo têm datas fixas: o resultado não depende do dia em que o teste roda.
+Em `e2e/`, testes com Playwright que abrem o app e conferem a tela no computador e no celular. O relógio do navegador fica parado em sexta, 04/12/2026, 12h (Brasília), porque os dados de exemplo têm datas fixas: o resultado não depende do dia em que o teste roda.
+
+No modo demonstração (sem `.env.local`), `npm run e2e:demo` roda:
+- `e2e/week.demo.mjs`: o cartão "Esta semana".
+- `e2e/import.demo.mjs`: importação de extrato OFX e de fatura em CSV (arquivos de exemplo em `e2e/fixtures/`).
+- `e2e/search.demo.mjs`: busca com período ("mês passado", "últimos 7 dias", "este mês") e atalho salvo, resumo por categoria, comparação com o mês anterior e filtro ao tocar na categoria.
+- `e2e/limits.demo.mjs`: teto geral da semana (definir, guardar, remover), sugestão pela média, histórico das semanas e teto por categoria (amarelo, vermelho, mudar, remover).
 
 1. Tire o `.env.local` da pasta (modo demonstração), rode `npm run build` e `npx next start -p 3100`.
 2. Em outro terminal: `npm run e2e:demo` (outro endereço: `E2E_URL=http://localhost:3000/ npm run e2e:demo`).
+
+No modo real (com `.env.local`), `npm run e2e:real` roda `e2e/notifications.real.mjs`: entra com uma conta de teste e confere a prévia do resumo de domingo (escolha da semana, o que vai para a função e o erro sem aparelho). Finge as notificações ativadas e responde no lugar da função, então não envia nada de verdade. O login vem das variáveis `E2E_EMAIL` e `E2E_PASSWORD` (sem elas, o teste é pulado); use uma conta só para testes, nunca a sua.
 
 Precisa do pacote `playwright` com o Chromium instalados na máquina (não fica nas dependências do app, para não pesar o deploy).
 

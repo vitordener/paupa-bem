@@ -19,16 +19,50 @@ const VIEWPORTS = {
   celular: { ...devices["iPhone 13"] },
 };
 
-/** Abre o app num contexto novo com o relógio fixo e junta os erros do navegador em `errors`. */
-async function openApp(browser, options, errors) {
+const READY = 'button[title^="Importar extrato"]:not([disabled])';
+
+/**
+ * Abre o app num contexto novo com o relógio fixo e junta os erros do navegador em `errors`.
+ * `login`: {email, password} para o modo real (tela de entrada); `init`: função que roda antes do app em cada página.
+ */
+async function openApp(browser, options, errors, { login, init } = {}) {
   const context = await browser.newContext({ ...options, timezoneId: "America/Sao_Paulo", locale: "pt-BR" });
   await context.clock.setFixedTime(TODAY);
+  if (init) await context.addInitScript(init);
   const page = await context.newPage();
   page.on("pageerror", e => errors.push(e.message));
   page.on("console", m => m.type() === "error" && errors.push(m.text()));
   await page.goto(URL);
-  await page.waitForSelector('button[title^="Importar extrato"]:not([disabled])');
+  if (login) {
+    await page.fill("input[type=email]", login.email);
+    await page.fill("input[type=password]", login.password);
+    await page.locator("form button[type=submit]").click();
+  }
+  await page.waitForSelector(READY);
   return { context, page };
+}
+
+/** Recarrega a página e espera o app ficar pronto. */
+async function reloadApp(page) {
+  await page.reload();
+  await page.waitForSelector(READY);
+}
+
+/** Modo demonstração: muda os dados guardados no navegador (`fn` recebe o objeto e o altera) e recarrega. */
+async function editDemo(page, fn) {
+  await page.evaluate(source => {
+    const key = "poupabem-demo-v2";
+    const data = JSON.parse(localStorage.getItem(key));
+    new Function("d", `(${source})(d)`)(data);
+    localStorage.setItem(key, JSON.stringify(data));
+  }, fn.toString());
+  await reloadApp(page);
+}
+
+/** Sem rolagem lateral (nada passando da largura da tela). */
+async function fitsWidth(page) {
+  const [scroll, width] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+  return scroll <= width;
 }
 
 /** Roda o teste e sai com código 1 se algo falhou. */
@@ -41,4 +75,4 @@ function run(name, fn) {
   })();
 }
 
-export { ok, norm, openApp, run, VIEWPORTS };
+export { ok, norm, openApp, reloadApp, editDemo, fitsWidth, run, VIEWPORTS };
