@@ -21,7 +21,7 @@ A primeira versão funciona em modo demonstração e salva os lançamentos no ar
 
 ## Testes de tela
 
-Em `e2e/`, testes com Playwright que abrem o app no modo demonstração (sem `.env.local`) e conferem a tela no computador e no celular: o cartão "Esta semana" (`e2e/week.demo.js`) e a importação de extrato OFX e de fatura em CSV (`e2e/import.demo.js`, arquivos de exemplo em `e2e/fixtures/`). O relógio do navegador fica parado em sexta, 04/12/2026, 12h (Brasília), porque os dados de exemplo têm datas fixas: o resultado não depende do dia em que o teste roda.
+Em `e2e/`, testes com Playwright que abrem o app no modo demonstração (sem `.env.local`) e conferem a tela no computador e no celular: o cartão "Esta semana" (`e2e/week.demo.mjs`) e a importação de extrato OFX e de fatura em CSV (`e2e/import.demo.mjs`, arquivos de exemplo em `e2e/fixtures/`). O relógio do navegador fica parado em sexta, 04/12/2026, 12h (Brasília), porque os dados de exemplo têm datas fixas: o resultado não depende do dia em que o teste roda.
 
 1. Tire o `.env.local` da pasta (modo demonstração), rode `npm run build` e `npx next start -p 3100`.
 2. Em outro terminal: `npm run e2e:demo` (outro endereço: `E2E_URL=http://localhost:3000/ npm run e2e:demo`).

@@ -1,5 +1,5 @@
-// Cartão "Esta semana" no modo demonstração: node e2e/week.demo.js
-const { ok, norm, openApp, run, VIEWPORTS } = require("./helpers");
+// Cartão "Esta semana" no modo demonstração: node e2e/week.demo.mjs
+import { ok, norm, openApp, run, VIEWPORTS } from "./helpers.mjs";
 
 run("Esta semana (demo)", async browser => {
   const errors = [];

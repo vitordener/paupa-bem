@@ -1,7 +1,10 @@
 // Utilidades dos testes de tela (Playwright). Rodam contra o app já aberto em E2E_URL, no modo demonstração
 // (sem .env.local): os dados de exemplo têm datas fixas, então o relógio do navegador fica parado em
 // sexta, 04/12/2026, 12h (Brasília). Assim o resultado não depende do dia em que o teste roda.
-const { chromium, devices } = require("playwright");
+import { createRequire } from "module";
+
+// Carregado pelo jeito antigo (require) para achar também um Playwright instalado globalmente (NODE_PATH).
+const { chromium, devices } = createRequire(import.meta.url)("playwright");
 
 const URL = process.env.E2E_URL || "http://localhost:3100/";
 const TODAY = new Date("2026-12-04T12:00:00-03:00");
@@ -38,4 +41,4 @@ function run(name, fn) {
   })();
 }
 
-module.exports = { ok, norm, openApp, run, VIEWPORTS };
+export { ok, norm, openApp, run, VIEWPORTS };

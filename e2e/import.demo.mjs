@@ -1,7 +1,7 @@
-// Importar extrato (OFX e CSV de fatura) no modo demonstração: node e2e/import.demo.js
-const path = require("path");
-const { ok, norm, openApp, run, VIEWPORTS } = require("./helpers");
-const fixture = name => path.join(__dirname, "fixtures", name);
+// Importar extrato (OFX e CSV de fatura) no modo demonstração: node e2e/import.demo.mjs
+import { fileURLToPath } from "url";
+import { ok, norm, openApp, run, VIEWPORTS } from "./helpers.mjs";
+const fixture = name => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
 
 run("Importar extrato (demo)", async browser => {
   const errors = [];
