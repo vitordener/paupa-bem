@@ -322,7 +322,17 @@ html[data-theme="dark"] .nt-preview-button {
     }
 }
 html[data-theme="dark"] .nt-preview {
-    border: 1px solid #293b31
+    border: 1px solid #293b31;
+    background: #1f2020
+}
+html[data-theme="dark"] .nt-preview-title {
+    color: #cfe2d6
+}
+html[data-theme="dark"] .nt-preview .nt-preview-card {
+    background: #1e1e1e
+}
+html[data-theme="dark"] .nt-preview-note {
+    color: #94a29c
 }
 html[data-theme="dark"] .modal .nt-preview-week {
     color: #aab9b0

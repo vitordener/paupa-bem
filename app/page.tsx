@@ -1126,7 +1126,9 @@ export default function Home() {
           else { await undo.revert?.(); setUndo(null); }
         }} onDismiss={() => setUndo(null)} />}
       {trashOpen && <TrashModal trash={trash} nameOf={nameOf} onRestore={restoreBatch} onPurge={purgeTrash} onClose={() => setTrashOpen(false)} />}
-      {notifications && <NotificationsModal supabase={supabase} onClose={() => setNotifications(false)} />}
+      {notifications && <NotificationsModal supabase={supabase} onClose={() => setNotifications(false)}
+        preview={loaded && !loadError ? { items: transactions, limit: weeklyLimit, limitHistory,
+          categories: categories.filter(c => c.kind === "expense").map(c => ({ id: c.id, name: c.name, weeklyLimit: c.weeklyLimit })) } : null} />}
       {form && (
         <TransactionModal
           key={typeof form === "string" ? form : form.id}

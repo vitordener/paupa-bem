@@ -2,7 +2,7 @@
 //   E2E_EMAIL=... E2E_PASSWORD=... node e2e/notifications.real.mjs
 // O navegador de teste não recebe notificação de verdade: o teste finge as notificações ativadas neste aparelho
 // e responde no lugar da função monthly-summary, conferindo o que o app manda para ela.
-import { ok, openApp, run, VIEWPORTS } from "./helpers.mjs";
+import { ok, norm, openApp, run, VIEWPORTS } from "./helpers.mjs";
 
 const login = { email: process.env.E2E_EMAIL, password: process.env.E2E_PASSWORD };
 if (!login.email || !login.password) {
@@ -35,7 +35,7 @@ run("Notificações (real)", async browser => {
     });
 
     await page.getByRole("button", { name: "Notificações e avisos" }).click();
-    const button = page.getByRole("button", { name: "Ver prévia do resumo de domingo" });
+    const button = page.getByRole("button", { name: "Receber esta prévia nos meus aparelhos" });
     await button.waitFor();
     ok(await page.getByText("Ativado neste aparelho").isVisible(), `${tag}: notificações ativadas neste aparelho`);
 
@@ -43,6 +43,9 @@ run("Notificações (real)", async browser => {
     const select = page.getByLabel("Semana da prévia");
     const weeks = await select.locator("option").allTextContents();
     ok(weeks.length === 8 && weeks[0] === "Última semana (23/11 a 29/11)" && weeks[7] === "05/10 a 11/10", `${tag}: 8 semanas para escolher`);
+    // A prévia aparece aqui mesmo, calculada com os lançamentos da conta.
+    const card = page.getByLabel("Notificação da semana escolhida");
+    ok(/^P Sua semana \(23\/11 a 29\/11\) \S/.test(norm(await card.innerText())), `${tag}: prévia da última semana na tela`);
 
     await button.click();
     await page.getByText("O resumo de 23/11 a 29/11 deve chegar").waitFor();
@@ -50,6 +53,7 @@ run("Notificações (real)", async browser => {
     ok(/^Bearer \S+/.test(calls[0]?.auth ?? ""), `${tag}: vai com o login do usuário`);
 
     await select.selectOption({ label: "16/11 a 22/11" });
+    ok(norm(await card.innerText()).startsWith("P Sua semana (16/11 a 22/11)"), `${tag}: prévia muda com a semana`);
     await button.click();
     await page.getByText("O resumo de 16/11 a 22/11 deve chegar").waitFor();
     ok(calls[1]?.body.end === "2026-11-22", `${tag}: pede a semana escolhida`);
