@@ -127,3 +127,20 @@ export function recordLimit(changes: LimitChange[], today: string, amount: numbe
   const week = mondayOf(today);
   return [...changes.filter(c => c.week !== week), { week, amount }].sort((a, b) => a.week.localeCompare(b.week));
 }
+
+export type ClosedWeek = { start: string; end: string; label: string };
+
+/**
+ * Últimas `n` semanas fechadas (segunda a domingo), da mais recente para a mais antiga, para escolher a prévia
+ * do resumo de domingo. No domingo, a semana que termina hoje já conta como fechada (é a que o resumo manda).
+ */
+export function closedWeeks(today: string, n = 8): ClosedWeek[] {
+  const dow = new Date(`${today}T12:00:00Z`).getUTCDay();
+  const last = addDays(today, -dow);
+  const ddmm = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)}`;
+  return Array.from({ length: n }, (_, i) => {
+    const end = addDays(last, -7 * i);
+    const start = addDays(end, -6);
+    return { start, end, label: `${ddmm(start)} a ${ddmm(end)}` };
+  });
+}

@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BellOff, BellRing, CalendarCheck, CircleCheck, Share, X } from "lucide-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { todayLocal } from "@/lib/finance";
+import { closedWeeks } from "@/lib/week";
 import {
   DEFAULT_PREFS, disablePush, enablePush, getNotificationPrefs, pushState, PushError, saveNotificationPrefs, sendTestPush, sendWeeklyPreview,
   type NotificationPrefs, type PushState,
@@ -26,6 +28,10 @@ export default function NotificationsModal({ supabase, onClose }: { supabase: Su
   const [busy, setBusy] = useState<"" | "on" | "off" | "test" | "weekly">("");
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
+  // Prévia do resumo de domingo: as últimas 8 semanas fechadas, a mais recente primeiro.
+  const weeks = useMemo(() => closedWeeks(todayLocal()), []);
+  const [previewEnd, setPreviewEnd] = useState(weeks[0].end);
+  const previewWeek = weeks.find(w => w.end === previewEnd) ?? weeks[0];
 
   const [prefs, setPrefs] = useState<NotificationPrefs | null>(supabase ? null : DEFAULT_PREFS);
   const [saved, setSaved] = useState("");
@@ -170,10 +176,17 @@ export default function NotificationsModal({ supabase, onClose }: { supabase: Su
               onClick={() => run("test", () => sendTestPush(supabase), "Enviado! A notificação deve chegar em alguns segundos.")}>
               <BellRing size={16} /> {busy === "test" ? "Enviando..." : "Enviar um teste agora"}
             </button>
-            <button type="button" className="nt-preview-button" disabled={!!busy}
-              onClick={() => run("weekly", () => sendWeeklyPreview(supabase), "Enviado! O resumo da semana passada deve chegar em alguns segundos, do jeito que chega no domingo.")}>
-              <CalendarCheck size={15} /> {busy === "weekly" ? "Enviando..." : "Ver prévia do resumo de domingo"}
-            </button>
+            <div className="nt-preview">
+              <label className="nt-preview-week">Semana da prévia
+                <select value={previewWeek.end} disabled={!!busy} onChange={e => setPreviewEnd(e.target.value)}>
+                  {weeks.map((w, i) => <option key={w.end} value={w.end}>{i === 0 ? `Última semana (${w.label})` : w.label}</option>)}
+                </select>
+              </label>
+              <button type="button" className="nt-preview-button" disabled={!!busy}
+                onClick={() => run("weekly", () => sendWeeklyPreview(supabase, previewWeek.end), `Enviado! O resumo de ${previewWeek.label} deve chegar em alguns segundos, do jeito que chega no domingo.`)}>
+                <CalendarCheck size={15} /> {busy === "weekly" ? "Enviando..." : "Ver prévia do resumo de domingo"}
+              </button>
+            </div>
             <button type="button" className="danger-button" disabled={!!busy}
               onClick={() => run("off", () => disablePush(supabase), "Notificações desativadas neste aparelho.")}>
               <BellOff size={15} /> {busy === "off" ? "Desativando..." : "Desativar neste aparelho"}

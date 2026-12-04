@@ -10,6 +10,32 @@ export type Week = {
 
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
+/** Domingo que fecha a semana: hoje, se for domingo; senão, o último domingo. */
+export function lastSunday(today: string) {
+  const d = new Date(`${today}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - d.getUTCDay());
+  return d.toISOString().slice(0, 10);
+}
+
+/** Até quantas semanas fechadas para trás a prévia aceita. */
+export const PREVIEW_WEEKS = 12;
+
+/**
+ * Domingo da semana pedida na prévia: sem pedido (ou pedido inválido de formato), a última semana fechada.
+ * Qualquer dia vira o domingo da sua semana; semana ainda aberta vira a última fechada; mais antiga que o limite dá null.
+ */
+export function previewEnd(requested: unknown, today: string): string | null {
+  const last = lastSunday(today);
+  if (typeof requested !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(requested) || Number.isNaN(Date.parse(`${requested}T12:00:00Z`))) return last;
+  const d = new Date(`${requested}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + ((7 - d.getUTCDay()) % 7)); // domingo que fecha a semana (segunda a domingo)
+  let end = d.toISOString().slice(0, 10);
+  if (end > last) end = last;
+  const oldest = new Date(`${last}T12:00:00Z`);
+  oldest.setUTCDate(oldest.getUTCDate() - 7 * (PREVIEW_WEEKS - 1));
+  return end < oldest.toISOString().slice(0, 10) ? null : end;
+}
+
 /** "Delivery passou R$ 20,00; Lazer ficou dentro (sobraram R$ 15,00)". No máximo 3, depois "e mais N". */
 export function categoryLimitsSentence(list: Week["category_limits"]) {
   const items = (list ?? []).map(c => ({ name: String(c.name).slice(0, 40), spent: Number(c.spent), limit: Number(c.limit) })).filter(c => c.limit > 0);

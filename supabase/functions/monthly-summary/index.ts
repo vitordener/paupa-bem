@@ -10,12 +10,13 @@
 //    o teto da semana só daquela categoria.
 //  - {"mode":"weekly"} com o cabeçalho x-cron-secret: todo domingo, a semana (segunda a domingo) comparada com a anterior,
 //    com o teto que valia na semana e como terminou cada categoria com teto (texto em weekly.ts).
-//  - {"mode":"weekly-test"} com o login do usuário: prévia do resumo de domingo (última semana fechada), só para os aparelhos dele.
+//  - {"mode":"weekly-test"} com o login do usuário: prévia do resumo de domingo, só para os aparelhos dele. "end" (opcional,
+//    AAAA-MM-DD): a semana desse dia, até 12 semanas fechadas para trás; sem "end", a última semana fechada.
 //  - {"mode":"purge"} com o cabeçalho x-cron-secret: todo dia, apaga da lixeira o que passou de 30 dias e as fotos sem uso.
 //  - "hour" (9 ou 20) nos modos agendados: só para quem escolheu receber nesse horário (sem "hour" = 9).
 import { createClient } from "npm:@supabase/supabase-js@2.49.1";
 import webpush from "npm:web-push@3.6.7";
-import { weeklyMessage, type Week } from "./weekly.ts";
+import { lastSunday, previewEnd, weeklyMessage, type Week } from "./weekly.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -155,13 +156,6 @@ function dueMessage(items: Due[]) {
   return { title: `${items.length} contas vencem ${inDays}`, body: `${when[0].toUpperCase()}${when.slice(1)}: ${list}. Total ${money(total)}.`, url };
 }
 
-/** Domingo que fecha a semana: hoje, se for domingo; senão, o último domingo. */
-function lastSunday(today: string) {
-  const d = new Date(`${today}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - d.getUTCDay());
-  return d.toISOString().slice(0, 10);
-}
-
 type Sub = { id: string; user_id: string; endpoint: string; p256dh: string; auth: string };
 
 Deno.serve(async req => {
@@ -260,11 +254,12 @@ Deno.serve(async req => {
   }
 
   if (body.mode === "weekly-test") {
-    // Prévia: o mesmo resumo de domingo da última semana fechada, só para os aparelhos de quem pediu.
+    // Prévia: o mesmo resumo de domingo da semana escolhida (ou da última fechada), só para os aparelhos de quem pediu.
     const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
     const { data: auth } = await admin.auth.getUser(jwt);
     if (!auth?.user) return json({ error: "unauthorized" }, 401);
-    const end = lastSunday(brazilDate());
+    const end = previewEnd(body.end, brazilDate());
+    if (!end) return json({ error: "end" }, 400);
     const { data: weeks, error: weekError } = await admin.rpc("weekly_push_summaries_v3", { p_end: end, p_user: auth.user.id });
     if (weekError) return json({ error: "weekly" }, 500);
     const week = ((weeks ?? []) as Week[]).find(w => w.user_id === auth.user.id);

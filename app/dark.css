@@ -321,6 +321,12 @@ html[data-theme="dark"] .nt-preview-button {
         background: #232523
     }
 }
+html[data-theme="dark"] .nt-preview {
+    border: 1px solid #293b31
+}
+html[data-theme="dark"] .modal .nt-preview-week {
+    color: #aab9b0
+}
 html[data-theme="dark"] .period-bar {
     background: #1e1e1e;
     border: 1px solid var(--line)

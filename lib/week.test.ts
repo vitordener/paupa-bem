@@ -1,5 +1,5 @@
 // Testes do resumo da semana: node --no-warnings lib/week.test.ts
-import { limitSuggestion, limitForWeek, mondayOf, recordLimit, weekHistory, weekSummary, type WeekItem } from "./week.ts";
+import { closedWeeks, limitSuggestion, limitForWeek, mondayOf, recordLimit, weekHistory, weekSummary, type WeekItem } from "./week.ts";
 
 let fails = 0;
 const ok = (c: boolean, m: string) => { console.log(`${c ? "OK  " : "FAIL"} ${m}`); if (!c) fails++; };
@@ -69,5 +69,13 @@ const tiny = limitSuggestion([{ start: "a", end: "b", spent: 3 }, { start: "c", 
 ok(tiny?.suggested === 5 && tiny.lower === null, `gasto pequeno: mínimo 5, sem meta menor (${tiny?.suggested}, ${tiny?.lower})`);
 ok(limitSuggestion([{ start: "a", end: "b", spent: 300 }]) === null, "uma semana só: sem sugestão");
 ok(limitSuggestion([{ start: "a", end: "b", spent: 0 }, { start: "c", end: "d", spent: 0 }]) === null, "sem gastos: sem sugestão");
+// Semanas para a prévia do resumo de domingo
+const cw = closedWeeks("2026-12-04");
+ok(cw.length === 8 && cw[0].end === "2026-11-29" && cw[0].label === "23/11 a 29/11", `sexta: última fechada ${cw[0].label}`);
+ok(cw[1].label === "16/11 a 22/11" && cw[7].start === "2026-10-05", `mais antigas ${cw[1].label} ... ${cw[7].start}`);
+ok(closedWeeks("2026-11-29", 2)[0].end === "2026-11-29", "domingo: a semana que termina hoje");
+ok(closedWeeks("2026-11-30", 1)[0].end === "2026-11-29", "segunda: a que terminou ontem");
+ok(closedWeeks("2027-01-03", 2)[1].label === "21/12 a 27/12", "virada do ano");
+
 if (fails) { console.log(`\n${fails} falha(s)`); process.exit(1); }
 console.log("\nTudo certo.");
