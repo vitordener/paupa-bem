@@ -6,6 +6,7 @@ import {
   type SplitInput, type Transaction, type TransactionInput, type Transfer, type TransferInput,
 } from "@/lib/finance";
 import { normalizePattern, type ImportRule } from "@/lib/statement";
+import { recordLimit, type LimitChange } from "@/lib/week";
 
 export interface Store {
   /** Gera os recorrentes vencidos e carrega tudo. */
@@ -108,6 +109,8 @@ export type LoadedData = {
   savedSearches: SavedSearch[];
   trash: TrashBatch[];
   weeklyLimit: number | null;
+  /** Quando o teto mudou (para comparar cada semana com o teto que valia nela). */
+  weeklyLimitHistory: LimitChange[];
 };
 
 /** Erro com mensagem pronta para mostrar ao usuário. */
@@ -269,9 +272,13 @@ export function supabaseStore(supabase: SupabaseClient): Store {
       const { data: limitRow, error: limitError } = await supabase.from("weekly_limits").select("amount")
         .maybeSingle<{ amount: number | string }>();
       if (limitError) fail(limitError);
+      const { data: limitHistory, error: limitHistoryError } = await supabase.from("weekly_limit_history").select("week, amount")
+        .order("week").returns<{ week: string; amount: number | string | null }[]>();
+      if (limitHistoryError || !limitHistory) fail(limitHistoryError);
 
       return {
         weeklyLimit: limitRow ? Number(limitRow.amount) : null,
+        weeklyLimitHistory: limitHistory.map(h => ({ week: h.week, amount: h.amount === null ? null : Number(h.amount) })),
         categories: cats.map(fromCategoryRow), transactions, recurring: rules.map(fromRuleRow),
         goals: goals.map(fromGoalRow), goalEntries: entries.map(fromEntryRow), accounts: accounts.map(fromAccountRow),
         transfers: transfers.map(fromTransferRow), importRules: importRules.map(fromImportRuleRow),
@@ -580,6 +587,7 @@ type LocalData = {
   savedSearches: SavedSearch[];
   trash: TrashBatch[];
   weeklyLimit?: number | null;
+  weeklyLimitHistory?: LimitChange[];
 };
 
 function demoData(): LocalData {
@@ -652,6 +660,7 @@ export function localStore(): Store {
         savedSearches: d.savedSearches.map(x => ({ ...x })),
         trash: d.trash.map(b => ({ ...b, items: b.items.map(t => ({ ...t })) })),
         weeklyLimit: d.weeklyLimit ?? null,
+        weeklyLimitHistory: (d.weeklyLimitHistory ?? []).map(h => ({ ...h })),
       };
     },
     async saveTransaction(input) {
@@ -954,6 +963,7 @@ export function localStore(): Store {
     async saveWeeklyLimit(raw) {
       const d = read();
       d.weeklyLimit = checkWeeklyLimit(raw);
+      d.weeklyLimitHistory = recordLimit(d.weeklyLimitHistory ?? [], todayLocal(), d.weeklyLimit);
       write();
       return d.weeklyLimit;
     },

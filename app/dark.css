@@ -1257,9 +1257,6 @@ html[data-theme="dark"] .wk-hist-title b {
 html[data-theme="dark"] .wk-hist-chart {
     border-bottom: 1px solid #303a34
 }
-html[data-theme="dark"] .wk-hist-line {
-    border-top: 1.5px dashed #94a29c
-}
 html[data-theme="dark"] .wk-hist-bar:hover,html[data-theme="dark"] .wk-hist-bar.selected {
     background: #282f2b
 }
@@ -1306,5 +1303,11 @@ html[data-theme="dark"] .saved-chip .saved-chip-on {
 }
 html[data-theme="dark"] .saved-info {
     color: #b0c0b6
+}
+html[data-theme="dark"] .wk-hist-tick {
+    border-top: 1.5px dashed #94a29c
+}
+html[data-theme="dark"] .wk-hist-bar.none span {
+    background: #5e6862
 }
 html[data-theme="dark"]{--bg:#121413}

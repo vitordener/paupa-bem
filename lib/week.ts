@@ -86,3 +86,22 @@ export function weekHistory(items: WeekItem[], today: string, n = 8): PastWeek[]
   for (const w of weeks) w.spent = round(w.spent);
   return weeks;
 }
+
+/** Mudança de teto: vale a partir da semana `week` (segunda-feira); amount null = sem teto. */
+export type LimitChange = { week: string; amount: number | null };
+
+/** Segunda-feira da semana de uma data. */
+export const mondayOf = (iso: string) => addDays(iso, -((new Date(`${iso}T12:00:00Z`).getUTCDay() + 6) % 7));
+
+/** Teto que valia na semana que começa em `week`: a última mudança até ela (antes da primeira, não havia teto). */
+export function limitForWeek(changes: LimitChange[], week: string): number | null {
+  let found: LimitChange | null = null;
+  for (const c of changes) if (c.week <= week && (!found || c.week > found.week)) found = c;
+  return found ? found.amount : null;
+}
+
+/** Guarda a mudança de teto na semana de `today` (a última da semana é a que fica). */
+export function recordLimit(changes: LimitChange[], today: string, amount: number | null): LimitChange[] {
+  const week = mondayOf(today);
+  return [...changes.filter(c => c.week !== week), { week, amount }].sort((a, b) => a.week.localeCompare(b.week));
+}

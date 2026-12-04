@@ -505,7 +505,6 @@ button.transaction-row:hover{background:#f6faf7}button.transaction-row:focus-vis
 .wk-hist{margin-top:12px;padding-top:11px;border-top:1px solid #e1ece5}
 .wk-hist-title{margin:0 0 8px;font-size:11px;color:#536158}.wk-hist-title b{color:var(--ink)}
 .wk-hist-chart{position:relative;height:56px;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;border-bottom:1px solid #d5e3da}
-.wk-hist-line{position:absolute;left:0;right:0;height:0;border-top:1.5px dashed #7c8983;pointer-events:none;z-index:1}
 .wk-hist-bar{border:0;background:transparent;padding:0;display:flex;align-items:flex-end;justify-content:center;cursor:pointer;border-radius:6px 6px 0 0;-webkit-tap-highlight-color:transparent}
 .wk-hist-bar:hover,.wk-hist-bar.selected{background:#e4efe8}
 .wk-hist-bar:focus-visible{outline:2px solid var(--green);outline-offset:1px}
@@ -525,3 +524,6 @@ button.transaction-row:hover{background:#f6faf7}button.transaction-row:focus-vis
 .im-rules button{-webkit-tap-highlight-color:transparent}
 .im-rules .icon-button:disabled{opacity:.4;cursor:default}
 @media(max-width:760px){.im-rules li{flex-wrap:wrap}.im-rule-text{flex:1 1 0;min-width:120px}.im-rule-text b{overflow-wrap:break-word;word-break:normal}.im-apply-old{order:5;flex-basis:100%;text-align:left;padding:2px 0 0 36px}}
+.wk-hist-bar{position:relative}
+.wk-hist-tick{position:absolute;left:12%;right:12%;height:0;border-top:1.5px dashed #7c8983;pointer-events:none;z-index:1}
+.wk-hist-bar.none span{background:#aab5af}

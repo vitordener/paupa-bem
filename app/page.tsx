@@ -26,6 +26,7 @@ import ListFiltersPanel from "@/app/components/ListFiltersPanel";
 import ImportModal from "@/app/components/ImportModal";
 import type { ImportRule } from "@/lib/statement";
 import NotificationsModal from "@/app/components/NotificationsModal";
+import { recordLimit, type LimitChange } from "@/lib/week";
 import RuleOffer, { suggestRules, type RuleOfferData } from "@/app/components/RuleOffer";
 import ThemeToggle from "@/app/components/ThemeToggle";
 import InstallPrompt from "@/app/components/InstallPrompt";
@@ -75,6 +76,7 @@ export default function Home() {
   const [importRules, setImportRules] = useState<ImportRule[]>([]);
   const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
   const [weeklyLimit, setWeeklyLimit] = useState<number | null>(null);
+  const [limitHistory, setLimitHistory] = useState<LimitChange[]>([]);
   const [ruleOffer, setRuleOffer] = useState<RuleOfferData | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
   // Atalho sendo renomeado (o campo aparece no lugar do botão).
@@ -176,6 +178,7 @@ export default function Home() {
         const preferred = data.savedSearches.find(x => x.isDefault);
         if (preferred) setSearch(prev => prev || preferred.query);
         setWeeklyLimit(data.weeklyLimit);
+        setLimitHistory(data.weeklyLimitHistory);
         setTrash(data.trash);
       })
       .catch(() => { if (!cancelled) setLoadError("Não foi possível carregar seus dados. Recarregue a página para tentar de novo."); })
@@ -980,7 +983,13 @@ export default function Home() {
             {loaded && !loadError && <AccountsPanel accounts={accounts} balances={balances} statements={statements} unassigned={accounts.length ? unassigned : 0} selected={accountFilter} onSelect={changeAccountFilter} onManage={() => setAccountManager(true)} onTransfer={() => { setPayPrefill(null); setTransferForm("new"); }}
               onPay={(card, amount) => { setPayPrefill({ toId: card.id, amount, note: `Fatura ${card.name}` }); setTransferForm("new"); }} />}
             {loaded && !loadError && now && <WeekPanel items={transactions} today={todayLocal()} nameOf={nameOf}
-              limit={weeklyLimit} onSaveLimit={async amount => setWeeklyLimit(await store.saveWeeklyLimit(amount))} />}
+              limit={weeklyLimit} limitHistory={limitHistory}
+              onSaveLimit={async amount => {
+                const saved = await store.saveWeeklyLimit(amount);
+                setWeeklyLimit(saved);
+                // O banco registra a mudança na semana atual; aqui fica igual sem recarregar.
+                setLimitHistory(prev => recordLimit(prev, todayLocal(), saved));
+              }} />}
             {loaded && !loadError && <GoalsPanel goals={goals} savedBy={savedBy} month={currentMonth()} onOpen={g => setOpenGoalId(g.id)} onCreate={() => setGoalForm("new")} />}
             {now && <UpcomingPanel rules={recurring} names={categoryNames} today={todayLocal()} onManage={() => setRulesManager({ focusId: null })} />}
             <BudgetPanel

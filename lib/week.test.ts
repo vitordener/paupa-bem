@@ -1,5 +1,5 @@
 // Testes do resumo da semana: node --no-warnings lib/week.test.ts
-import { weekHistory, weekSummary, type WeekItem } from "./week.ts";
+import { limitForWeek, mondayOf, recordLimit, weekHistory, weekSummary, type WeekItem } from "./week.ts";
 
 let fails = 0;
 const ok = (c: boolean, m: string) => { console.log(`${c ? "OK  " : "FAIL"} ${m}`); if (!c) fails++; };
@@ -50,5 +50,13 @@ ok(weekHistory([e("2026-12-01", 5)], "2026-12-03").length === 0 && weekHistory([
 const long = weekHistory([e("2026-01-05", 1), e("2026-11-29", 9)], "2026-12-03");
 ok(long.length === 8 && long[0].start === "2026-10-05" && long.at(-1)!.spent === 9, "no máximo 8 semanas");
 ok(weekHistory([e("2026-11-01", 5)], "2026-11-30", 3).map(h => h.start).join() === "2026-11-09,2026-11-16,2026-11-23", "segunda-feira: até a semana anterior");
+// Teto de cada semana.
+const changes = recordLimit(recordLimit(recordLimit([], "2026-11-04", 300), "2026-11-19", 200), "2026-11-20", 250);
+ok(JSON.stringify(changes) === '[{"week":"2026-11-02","amount":300},{"week":"2026-11-16","amount":250}]', "última mudança da semana fica: " + JSON.stringify(changes));
+ok(limitForWeek(changes, "2026-10-26") === null && limitForWeek(changes, "2026-11-02") === 300 && limitForWeek(changes, "2026-11-09") === 300
+  && limitForWeek(changes, "2026-11-16") === 250 && limitForWeek(changes, "2026-11-30") === 250, "teto por semana");
+const removed = recordLimit(changes, "2026-11-25", null);
+ok(limitForWeek(removed, "2026-11-23") === null && limitForWeek(removed, "2026-11-16") === 250, "remover vale dali em diante");
+ok(mondayOf("2026-12-06") === "2026-11-30" && mondayOf("2026-11-30") === "2026-11-30", "segunda-feira da semana");
 if (fails) { console.log(`\n${fails} falha(s)`); process.exit(1); }
 console.log("\nTudo certo.");
