@@ -1151,4 +1151,8 @@ html[data-theme="dark"] .row-selected .row-check {
     background: var(--green);
     border-color: var(--green)
 }
+html[data-theme="dark"] .select-pick {
+    color: #b0c0b6;
+    background: #1e1e1e
+}
 html[data-theme="dark"]{--bg:#121413}

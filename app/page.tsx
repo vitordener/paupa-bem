@@ -8,7 +8,7 @@ import {
 import type { Session } from "@supabase/supabase-js";
 import { authLinkError, hasSupabaseConfig, openedFromRecoveryLink, supabase } from "@/lib/supabase";
 import {
-  ALL, NO_FILTERS, accountBalances, byDateDesc, cardStatement, countFilters, currentMonth, greetingFor, money, matchesFilters, monthEnd, monthLabel, monthName, shiftMonth, sumBy, todayLocal,
+  ALL, NO_FILTERS, accountBalances, byDateDesc, cardStatement, countFilters, currentMonth, greetingFor, money, matchesFilters, monthEnd, monthLabel, monthName, shiftMonth, sortCategories, sumBy, todayLocal,
   type Account, type AccountInput, type Category, type CategoryPatch, type Goal, type GoalEntry, type GoalInput, type Kind, type ListFilters, type Period, type RecurringInput, type RecurringPatch, type RecurringRule,
   type SplitInput, type Transaction, type TransactionInput, type Transfer, type TransferInput,
 } from "@/lib/finance";
@@ -77,7 +77,8 @@ export default function Home() {
   const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null);
   const renameBusy = useRef(false);
   // Última exclusão, que ainda dá para desfazer pelo aviso (e fica 30 dias na lixeira).
-  const [undo, setUndo] = useState<{ key: number; message: string; batch: string } | null>(null);
+  // batch: exclusão (volta da lixeira); revert: mudança em vários (volta os valores de antes).
+  const [undo, setUndo] = useState<{ key: number; message: string; batch?: string; revert?: () => Promise<void> } | null>(null);
   const [trash, setTrash] = useState<TrashBatch[]>([]);
   const [trashOpen, setTrashOpen] = useState(false);
   const [searchError, setSearchError] = useState("");
@@ -491,6 +492,60 @@ export default function Home() {
     });
   }
 
+  /** Agrupa por valor antigo, para desfazer com poucas chamadas. */
+  function groupBy<T>(items: Transaction[], key: (t: Transaction) => T) {
+    const map = new Map<T, string[]>();
+    for (const t of items) map.set(key(t), [...(map.get(key(t)) ?? []), t.id]);
+    return map;
+  }
+
+  async function changeSelectedCategory(categoryId: string) {
+    const chosen = transactions.filter(t => selected.has(t.id));
+    const items = chosen.filter(t => !t.split && t.categoryId !== categoryId);
+    const skipped = chosen.filter(t => t.split).length;
+    const cat = categories.find(c => c.id === categoryId);
+    if (!cat || !items.length) { stopSelecting(); return; }
+    setSelectError("");
+    try {
+      const before = groupBy(items, t => t.categoryId);
+      await recategorize(items.map(t => t.id), categoryId);
+      const n = items.length;
+      setUndo({
+        key: Date.now(),
+        message: `${n === 1 ? "1 lançamento foi" : `${n} lançamentos foram`} para “${shortTitle(cat.name)}”.${skipped ? " Compras divididas ficaram de fora." : ""}`,
+        revert: async () => { for (const [old, ids] of before) await recategorize(ids, old); },
+      });
+      stopSelecting();
+    } catch (e) {
+      setSelectError(e instanceof StoreError ? e.message : "Não foi possível mudar a categoria agora.");
+    }
+  }
+
+  async function changeSelectedAccount(accountId: string | null) {
+    const items = transactions.filter(t => selected.has(t.id) && t.accountId !== accountId);
+    if (!items.length) { stopSelecting(); return; }
+    const apply = async (ids: string[], id: string | null) => {
+      await store.reassignAccount(ids, id);
+      const set = new Set(ids);
+      setTransactions(prev => prev.map(t => (set.has(t.id) ? { ...t, accountId: id } : t)));
+    };
+    setSelectError("");
+    try {
+      const before = groupBy(items, t => t.accountId);
+      await apply(items.map(t => t.id), accountId);
+      const n = items.length;
+      const where = accountId ? `para “${shortTitle(accountNames.get(accountId) ?? "")}”` : "para sem conta";
+      setUndo({
+        key: Date.now(),
+        message: `${n === 1 ? "1 lançamento foi" : `${n} lançamentos foram`} ${where}.`,
+        revert: async () => { for (const [old, ids] of before) await apply(ids, old); },
+      });
+      stopSelecting();
+    } catch (e) {
+      setSelectError(e instanceof StoreError ? e.message : "Não foi possível mudar a conta agora.");
+    }
+  }
+
   async function deleteSelected() {
     const removed = transactions.filter(t => selected.has(t.id));
     if (!removed.length) return;
@@ -782,6 +837,27 @@ export default function Home() {
                       for (const t of transactions) if (t.split && transactions.some(x => x.split === t.split && next.has(x.id))) { if (allOn) next.delete(t.id); else next.add(t.id); }
                       setSelected(next);
                     }}>{allOn ? "Desmarcar todos" : `Marcar todos (${visibleTx.length})`}</button>
+                    {(() => {
+                      const kinds = new Set(chosen.filter(t => !t.split).map(t => t.kind));
+                      const kind = kinds.size === 1 ? [...kinds][0] : null;
+                      const why = chosen.length === 0 ? "Marque algum lançamento" : kinds.size > 1 ? "Para mudar a categoria, marque só entradas ou só saídas"
+                        : kinds.size === 0 ? "Compras divididas mudam a categoria pela própria compra" : undefined;
+                      return (
+                        <select className="chip select-pick" aria-label="Mudar a categoria dos selecionados" value="" disabled={!kind} title={why}
+                          onChange={e => { if (e.target.value) changeSelectedCategory(e.target.value); }}>
+                          <option value="">Mudar categoria…</option>
+                          {kind && sortCategories(categories.filter(c => c.kind === kind)).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        </select>
+                      );
+                    })()}
+                    {accounts.length > 0 && (
+                      <select className="chip select-pick" aria-label="Mudar a conta dos selecionados" value="" disabled={chosen.length === 0}
+                        onChange={e => { if (e.target.value) changeSelectedAccount(e.target.value === "none" ? null : e.target.value); }}>
+                        <option value="">Mudar conta…</option>
+                        {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+                        <option value="none">Sem conta</option>
+                      </select>
+                    )}
                     <button type="button" className="chip select-delete" disabled={chosen.length === 0} onClick={deleteSelected}>
                       <Trash2 size={12}/> Excluir{chosen.length > 0 && ` (${chosen.length})`}
                     </button>
@@ -866,7 +942,10 @@ export default function Home() {
         rules={importRules} onSaveRule={saveImportRule} onDeleteRule={deleteImportRule} onRecategorize={recategorize}
         onImport={importTransactions} onClose={() => setImporting(false)} />}
       {undo && <UndoToast key={undo.key} message={undo.message} seconds={7}
-        onUndo={async () => { await restoreBatch(undo.batch); }} onDismiss={() => setUndo(null)} />}
+        onUndo={async () => {
+          if (undo.batch) await restoreBatch(undo.batch);
+          else { await undo.revert?.(); setUndo(null); }
+        }} onDismiss={() => setUndo(null)} />}
       {trashOpen && <TrashModal trash={trash} nameOf={nameOf} onRestore={restoreBatch} onPurge={purgeTrash} onClose={() => setTrashOpen(false)} />}
       {notifications && <NotificationsModal supabase={supabase} onClose={() => setNotifications(false)} />}
       {form && (

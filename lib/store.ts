@@ -26,6 +26,8 @@ export interface Store {
   /** Desfaz uma exclusão: grava de volta os mesmos lançamentos (mesmo id, parcelas, divisão e comprovante). */
   /** Muda a categoria de vários lançamentos de uma vez. */
   recategorize(ids: string[], categoryId: string): Promise<void>;
+  /** Troca a conta (ou tira, com null) de vários lançamentos. */
+  reassignAccount(ids: string[], accountId: string | null): Promise<void>;
   /** Importa vários lançamentos de uma vez (todos ou nenhum). */
   importTransactions(inputs: TransactionInput[]): Promise<Transaction[]>;
   /** Guarda a foto de um comprovante e devolve o caminho para salvar no lançamento. */
@@ -295,6 +297,12 @@ export function supabaseStore(supabase: SupabaseClient): Store {
       // Em lotes, para o endereço da requisição não ficar grande demais.
       for (let i = 0; i < ids.length; i += 150) {
         const { error } = await supabase.from("transactions").update({ category_id: categoryId }).in("id", ids.slice(i, i + 150));
+        if (error) fail(error);
+      }
+    },
+    async reassignAccount(ids, accountId) {
+      for (let i = 0; i < ids.length; i += 150) {
+        const { error } = await supabase.from("transactions").update({ account_id: accountId }).in("id", ids.slice(i, i + 150));
         if (error) fail(error);
       }
     },
@@ -637,6 +645,13 @@ export function localStore(): Store {
       if (!cat) throw new StoreError(OFFLINE);
       const set = new Set(ids);
       d.transactions = d.transactions.map(t => (set.has(t.id) && t.kind === cat.kind ? { ...t, categoryId } : t));
+      write();
+    },
+    async reassignAccount(ids, accountId) {
+      const d = read();
+      if (accountId && !d.accounts.some(a => a.id === accountId)) throw new StoreError(OFFLINE);
+      const set = new Set(ids);
+      d.transactions = d.transactions.map(t => (set.has(t.id) ? { ...t, accountId } : t));
       write();
     },
     async importTransactions(inputs) {

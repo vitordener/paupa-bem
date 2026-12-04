@@ -464,3 +464,5 @@ button.transaction-row:hover{background:#f6faf7}button.transaction-row:focus-vis
 @media(max-width:760px){.select-bar{position:sticky;top:8px;z-index:3;box-shadow:0 4px 14px #10251d14}}
 .transaction-row{-webkit-tap-highlight-color:transparent}
 @media(max-width:760px){.select-count{flex-basis:100%}}
+.select-pick{height:32px;max-width:170px;padding:0 10px;font-size:11px;color:#536158;background:#fff;cursor:pointer}
+.select-pick:disabled{opacity:.5;cursor:default}
