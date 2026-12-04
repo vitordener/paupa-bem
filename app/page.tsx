@@ -396,6 +396,24 @@ export default function Home() {
     }
   }
 
+  /** Move o atalho uma posição para a esquerda (-1) ou direita (+1). Mostra na hora e volta se não salvar. */
+  async function moveSavedSearch(item: SavedSearch, step: -1 | 1) {
+    const before = savedSearches;
+    const from = before.findIndex(x => x.id === item.id);
+    const to = from + step;
+    if (from < 0 || to < 0 || to >= before.length) return;
+    const next = [...before];
+    [next[from], next[to]] = [next[to], next[from]];
+    setSearchError("");
+    setSavedSearches(next);
+    try {
+      await store.reorderSearches(next.map(x => x.id));
+    } catch (e) {
+      setSavedSearches(before);
+      setSearchError(e instanceof StoreError ? e.message : "Não foi possível mudar a ordem agora.");
+    }
+  }
+
   async function finishRename(save: boolean) {
     const current = renaming;
     if (!current || renameBusy.current) return;
@@ -778,7 +796,7 @@ export default function Home() {
               </div>
               {(savedSearches.length > 0 || currentSearch) && (
                 <div className="saved-searches" role="group" aria-label="Buscas salvas">
-                  {savedSearches.map(x => renaming?.id === x.id ? (
+                  {savedSearches.map((x, i) => renaming?.id === x.id ? (
                     <form key={x.id} className="saved-chip saved-rename" onSubmit={e => { e.preventDefault(); finishRename(true); }}>
                       <input autoFocus aria-label={`Nome do atalho ${x.query}`} value={renaming.value} maxLength={MAX_SEARCH_NAME} placeholder={x.query}
                         size={Math.max(8, Math.min(renaming.value.length || x.query.length, 22))}
@@ -791,8 +809,18 @@ export default function Home() {
                       <button type="button" aria-pressed={x.query === currentSearch} title={x.name ? `Busca: ${x.query}` : undefined}
                         onClick={() => { setSearch(x.query === currentSearch ? "" : x.query); setShowAll(false); setSearchError(""); }}>{x.name ?? x.query}</button>
                       {x.query === currentSearch && (
-                        <button type="button" className="saved-chip-x saved-chip-edit" aria-label={`Renomear o atalho ${x.name ?? x.query}`} title="Dar um nome"
-                          onClick={() => { setSearchError(""); setRenaming({ id: x.id, value: x.name ?? x.query }); }}><Pencil size={11}/></button>
+                        <>
+                          {savedSearches.length > 1 && (
+                            <>
+                              <button type="button" className="saved-chip-x saved-chip-edit" aria-label={`Mover o atalho ${x.name ?? x.query} para a esquerda`} title="Mover para a esquerda"
+                                disabled={i === 0} onClick={() => moveSavedSearch(x, -1)}><ChevronLeft size={12}/></button>
+                              <button type="button" className="saved-chip-x saved-chip-edit" aria-label={`Mover o atalho ${x.name ?? x.query} para a direita`} title="Mover para a direita"
+                                disabled={i === savedSearches.length - 1} onClick={() => moveSavedSearch(x, 1)}><ChevronRight size={12}/></button>
+                            </>
+                          )}
+                          <button type="button" className="saved-chip-x saved-chip-edit" aria-label={`Renomear o atalho ${x.name ?? x.query}`} title="Dar um nome"
+                            onClick={() => { setSearchError(""); setRenaming({ id: x.id, value: x.name ?? x.query }); }}><Pencil size={11}/></button>
+                        </>
                       )}
                       <button type="button" className="saved-chip-x" aria-label={`Apagar a busca salva ${x.name ?? x.query}`} onClick={() => deleteSavedSearch(x)}><X size={11}/></button>
                     </span>

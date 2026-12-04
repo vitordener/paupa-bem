@@ -1212,4 +1212,7 @@ html[data-theme="dark"] .wk-limit-hint {
 html[data-theme="dark"] .wk-limit-remove {
     color: #f48b76
 }
+html[data-theme="dark"] .saved-chip .saved-chip-x:disabled:hover {
+    color: #757f79
+}
 html[data-theme="dark"]{--bg:#121413}

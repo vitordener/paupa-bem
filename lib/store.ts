@@ -67,6 +67,8 @@ export interface Store {
   deleteSearch(id: string): Promise<void>;
   /** Nome curto do atalho; vazio volta a mostrar a própria busca. */
   renameSearch(id: string, name: string): Promise<SavedSearch>;
+  /** Grava a ordem dos atalhos (todos os ids, na ordem desejada). */
+  reorderSearches(ids: string[]): Promise<void>;
   /** Teto de gasto por semana (segunda a domingo); null tira o teto. */
   saveWeeklyLimit(amount: number | null): Promise<number | null>;
 }
@@ -85,6 +87,7 @@ export type SavedSearch = { id: string; query: string; name: string | null };
 export const MAX_SEARCH_NAME = 30;
 const cleanSearchName = (n: string) => n.trim().replace(/\s+/g, " ").slice(0, MAX_SEARCH_NAME).trim() || null;
 export const MAX_SAVED_SEARCHES = 12;
+const SEARCHES_CHANGED = "Seus atalhos mudaram. Recarregue a página.";
 /** Texto da busca como é guardado: sem espaços nas pontas nem repetidos, até 80 letras. */
 export const cleanSearch = (q: string) => q.trim().replace(/\s+/g, " ").slice(0, 80).trim();
 
@@ -248,7 +251,7 @@ export function supabaseStore(supabase: SupabaseClient): Store {
       if (importRuleError || !importRules) fail(importRuleError);
 
       const { data: searches, error: searchError } = await supabase.from("saved_searches").select("id, query, name")
-        .order("created_at").returns<SavedSearch[]>();
+        .order("position", { ascending: true, nullsFirst: false }).order("created_at").order("id").returns<SavedSearch[]>();
       if (searchError || !searches) fail(searchError);
 
       const { data: trashRows, error: trashError } = await supabase.from("deleted_transactions").select("batch, deleted_at, data")
@@ -517,6 +520,12 @@ export function supabaseStore(supabase: SupabaseClient): Store {
       if (error?.code === "PGRST116") throw new StoreError("Essa busca salva não existe mais. Recarregue a página.");
       if (error || !data) fail(error);
       return data;
+    },
+
+    async reorderSearches(ids) {
+      const { error } = await supabase.rpc("reorder_saved_searches", { p_ids: ids });
+      if (error?.code === "P0002") throw new StoreError(SEARCHES_CHANGED);
+      if (error) fail(error);
     },
 
     async saveWeeklyLimit(raw) {
@@ -920,6 +929,13 @@ export function localStore(): Store {
       item.name = cleanSearchName(raw);
       write();
       return { ...item };
+    },
+    async reorderSearches(ids) {
+      const d = read();
+      const byId = new Map(d.savedSearches.map(x => [x.id, x]));
+      if (ids.length !== byId.size || new Set(ids).size !== ids.length || ids.some(id => !byId.has(id))) throw new StoreError(SEARCHES_CHANGED);
+      d.savedSearches = ids.map(id => byId.get(id)!);
+      write();
     },
     async saveWeeklyLimit(raw) {
       const d = read();

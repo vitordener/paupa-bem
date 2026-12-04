@@ -485,3 +485,6 @@ button.transaction-row:hover{background:#f6faf7}button.transaction-row:focus-vis
 .wk-limit-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap}
 .wk-limit-actions .primary-button{padding:9px 13px}
 .wk-limit-remove{color:#b4523f;margin-right:auto}
+.saved-chip .saved-chip-x:disabled{opacity:.35;cursor:default}.saved-chip .saved-chip-x:disabled:hover{color:#9aa49e}
+.saved-chip button{-webkit-tap-highlight-color:transparent}
+@media(max-width:760px){.saved-chip .saved-chip-x{padding:8px 10px 8px 6px}.saved-chip .saved-chip-edit{padding:8px 6px}.saved-chip button:first-child{padding:8px 4px 8px 12px}}
