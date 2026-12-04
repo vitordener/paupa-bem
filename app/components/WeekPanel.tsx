@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import { Check, Gauge } from "lucide-react";
 import { money, parseAmount } from "@/lib/finance";
 import { StoreError } from "@/lib/store";
+import CategoryLimits, { type LimitedCategory } from "./CategoryLimits";
+import LimitSuggestionChips from "./LimitSuggestionChips";
 import { limitForWeek, limitSuggestion, weekHistory, weekSummary, type LimitChange, type WeekItem } from "@/lib/week";
 
 const SHORT = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
@@ -11,7 +13,7 @@ const LONG = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domi
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
 /** Esta semana (segunda a domingo): quanto já saiu, comparado com a semana passada até o mesmo dia. */
-export default function WeekPanel({ items, today, nameOf, limit, limitHistory, onSaveLimit }: {
+export default function WeekPanel({ items, today, nameOf, limit, limitHistory, onSaveLimit, categories, onSaveCategoryLimit }: {
   items: WeekItem[];
   /** Hoje (AAAA-MM-DD), no fuso do usuário. */
   today: string;
@@ -21,6 +23,9 @@ export default function WeekPanel({ items, today, nameOf, limit, limitHistory, o
   /** Quando o teto mudou: cada semana passada usa o teto que valia nela. */
   limitHistory: LimitChange[];
   onSaveLimit: (amount: number | null) => Promise<void>;
+  /** Categorias de despesa, com o teto da semana de cada uma (null = sem teto). */
+  categories: LimitedCategory[];
+  onSaveCategoryLimit: (categoryId: string, amount: number | null) => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
@@ -90,26 +95,7 @@ export default function WeekPanel({ items, today, nameOf, limit, limitHistory, o
             <input autoFocus inputMode="decimal" value={value} onChange={e => setValue(e.target.value)} placeholder="Ex.: 500,00"
               onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); setEditing(false); } }} />
           </label>
-          {suggestion && (() => {
-            const asInput = (v: number) => v.toFixed(2).replace(".", ",");
-            const picked = parseAmount(value);
-            const options: [number, string][] = [[suggestion.suggested, "a média"], ...(suggestion.lower !== null ? [[suggestion.lower, "10% a menos"] as [number, string]] : [])];
-            return (
-              <div className="wk-limit-suggest" role="group" aria-label="Sugestão de teto">
-                <p>Nas últimas {suggestion.weeks} semanas, você gastou em média <b>{money(suggestion.average)}</b> por semana
-                  {suggestion.min !== suggestion.max && <> (de {money(suggestion.min)} a {money(suggestion.max)})</>}.</p>
-                <div>
-                  {options.map(([v, why]) => (
-                    <button key={why} type="button" className={`chip${picked === v ? " chip-active" : ""}`} aria-pressed={picked === v}
-                      onClick={() => { setValue(asInput(v)); setError(""); }}>
-                      Usar {money(v)} <span>{why}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            );
-          })()}
-          {!suggestion && <p className="wk-limit-suggest wk-limit-nosuggest">Depois de 2 semanas completas com gastos, aqui aparece uma sugestão de valor com base na sua média.</p>}
+          <LimitSuggestionChips suggestion={suggestion} value={value} onPick={v => { setValue(v); setError(""); }} />
           <p className="wk-limit-hint">Vale para toda semana, de segunda a domingo. Com as notificações ativadas (sino no topo), você recebe um aviso ao chegar a 80% e a 100% do teto, e o resumo de domingo diz se ficou dentro.</p>
           {error && <p className="form-error" role="alert">{error}</p>}
           <div className="wk-limit-actions">
@@ -176,6 +162,7 @@ export default function WeekPanel({ items, today, nameOf, limit, limitHistory, o
           })()}
         </div>
       )}
+      <CategoryLimits items={items} today={today} categories={categories} onSave={onSaveCategoryLimit} />
       {w.top && <p className="wk-top">Maior gasto: <b>{nameOf(w.top.categoryId)}</b> ({money(w.top.amount)})</p>}
 
       <div className="wk-chart" role="group" aria-label="Gastos por dia: esta semana e semana passada">

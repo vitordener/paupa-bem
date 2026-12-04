@@ -1027,6 +1027,8 @@ export default function Home() {
               onPay={(card, amount) => { setPayPrefill({ toId: card.id, amount, note: `Fatura ${card.name}` }); setTransferForm("new"); }} />}
             {loaded && !loadError && now && <WeekPanel items={transactions} today={todayLocal()} nameOf={nameOf}
               limit={weeklyLimit} limitHistory={limitHistory}
+              categories={sortCategories(categories.filter(c => c.kind === "expense")).map(c => ({ id: c.id, name: c.name, weeklyLimit: c.weeklyLimit }))}
+              onSaveCategoryLimit={async (id, amount) => { await updateCategory(id, { weeklyLimit: amount }); }}
               onSaveLimit={async amount => {
                 const saved = await store.saveWeeklyLimit(amount);
                 setWeeklyLimit(saved);

@@ -1249,6 +1249,47 @@ html[data-theme="dark"] .wk-limit-form input {
 html[data-theme="dark"] .wk-limit-form input:focus {
     border-color: #408164
 }
+html[data-theme="dark"] .wk-cats-title {
+    color: #94a29c
+}
+html[data-theme="dark"] .wk-cat {
+    background: #232523
+}
+html[data-theme="dark"] .wk-cat-head {
+    color: #b0c0b6
+}
+html[data-theme="dark"] .wk-cat-name {
+    color: var(--ink)
+}
+html[data-theme="dark"] .wk-cat-amount b {
+    color: var(--ink)
+}
+html[data-theme="dark"] .wk-cat-text {
+    color: #b0c0b6
+}
+html[data-theme="dark"] .wk-cat-text b {
+    color: var(--ink)
+}
+html[data-theme="dark"] .wk-cat.warning .wk-limit-track {
+    background: #342b17
+}
+html[data-theme="dark"] .wk-cat.warning .wk-limit-fill {
+    background: #b77900
+}
+html[data-theme="dark"] .wk-cat.over .wk-limit-track {
+    background: #412d2e
+}
+html[data-theme="dark"] .wk-cat.over .wk-limit-fill {
+    background: #ff6863
+}
+html[data-theme="dark"] .wk-cat.over .wk-cat-text b {
+    color: #f48b76
+}
+html[data-theme="dark"] .wk-limit-form select {
+    border: 1px solid #2c312d;
+    color: #cfe2d6;
+    background: #1e1e1e
+}
 html[data-theme="dark"] .wk-limit-suggest {
     color: #b0c0b6
 }

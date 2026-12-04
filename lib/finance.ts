@@ -8,9 +8,11 @@ export type Category = {
   kind: Kind;
   /** Limite de gastos por mês (só despesas). null = sem limite. */
   monthlyLimit: number | null;
+  /** Teto de gastos por semana (segunda a domingo), só para despesas. */
+  weeklyLimit: number | null;
 };
 
-export type CategoryPatch = { name?: string; monthlyLimit?: number | null };
+export type CategoryPatch = { name?: string; monthlyLimit?: number | null; weeklyLimit?: number | null };
 
 export type Transaction = {
   id: string;

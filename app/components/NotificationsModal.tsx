@@ -93,7 +93,7 @@ export default function NotificationsModal({ supabase, onClose }: { supabase: Su
             <Switch label="Resumo da semana" on={!!prefs?.weeklySummary} disabled={!supabase || !prefs} onChange={v => changePrefs({ weeklySummary: v })} />
           </div>
           <div className="nt-pref">
-            <span><b>Orçamento</b><small>Na hora do lançamento, quando uma categoria com limite chega a 80% e a 100% no mês, ou o gasto da semana chega a 80% e a 100% do teto.</small></span>
+            <span><b>Orçamento</b><small>Na hora do lançamento, quando uma categoria com limite chega a 80% e a 100% no mês, ou o gasto da semana (geral ou de uma categoria com teto semanal) chega a 80% e a 100% do teto.</small></span>
             <Switch label="Orçamento" on={!!prefs?.budget} disabled={!supabase || !prefs} onChange={v => changePrefs({ budget: v })} />
           </div>
           <div className="nt-pref">

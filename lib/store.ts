@@ -155,7 +155,7 @@ type GoalEntryRow = { id: string; goal_id: string; amount: number | string; date
 type ImportRuleRow = { id: string; pattern: string; kind: Kind; category_id: string | null };
 const IMPORT_RULE_COLUMNS = "id, pattern, kind, category_id";
 const fromImportRuleRow = (row: ImportRuleRow): ImportRule => ({ id: row.id, pattern: row.pattern, kind: row.kind, categoryId: row.category_id });
-type CategoryRow = { id: string; name: string; kind: Kind; monthly_limit: number | string | null };
+type CategoryRow = { id: string; name: string; kind: Kind; monthly_limit: number | string | null; weekly_limit: number | string | null };
 
 const TX_COLUMNS = "id, description, category_id, date, amount, type, recurring_id, account_id, installment_group, installment_number, installment_total, receipt_path, split_group";
 const RULE_COLUMNS = "id, description, category_id, amount, type, day_of_month, start_month, last_generated_month, account_id";
@@ -172,7 +172,7 @@ const accountPayload = (input: AccountInput) => ({
   name: normalizeName(input.name), opening_balance: input.opening, kind: input.kind,
   closing_day: input.kind === "card" ? input.closingDay : null, due_day: input.kind === "card" ? input.dueDay : null,
 });
-const CAT_COLUMNS = "id, name, kind, monthly_limit";
+const CAT_COLUMNS = "id, name, kind, monthly_limit, weekly_limit";
 const GOAL_COLUMNS = "id, name, target_amount, deadline_month";
 const ENTRY_COLUMNS = "id, goal_id, amount, date";
 
@@ -201,6 +201,7 @@ const fromRuleRow = (row: RecurringRow): RecurringRule => ({
 
 const fromCategoryRow = (row: CategoryRow): Category => ({
   id: row.id, name: row.name, kind: row.kind, monthlyLimit: row.monthly_limit === null ? null : Number(row.monthly_limit),
+  weeklyLimit: row.weekly_limit === null || row.weekly_limit === undefined ? null : Number(row.weekly_limit),
 });
 
 function fail(error: { code?: string; message?: string } | null): never {
@@ -400,6 +401,7 @@ export function supabaseStore(supabase: SupabaseClient): Store {
       const changes: Record<string, unknown> = {};
       if (patch.name !== undefined) changes.name = normalizeName(patch.name);
       if (patch.monthlyLimit !== undefined) changes.monthly_limit = patch.monthlyLimit;
+      if (patch.weeklyLimit !== undefined) changes.weekly_limit = patch.weeklyLimit;
       const { data, error } = await supabase.from("categories").update(changes).eq("id", id)
         .select(CAT_COLUMNS).single<CategoryRow>();
       if (error || !data) fail(error);
@@ -591,7 +593,7 @@ type LocalData = {
 };
 
 function demoData(): LocalData {
-  const categories: Category[] = DEFAULT_CATEGORIES.map(c => ({ ...c, id: crypto.randomUUID(), monthlyLimit: null }));
+  const categories: Category[] = DEFAULT_CATEGORIES.map(c => ({ ...c, id: crypto.randomUUID(), monthlyLimit: null, weeklyLimit: null }));
   const id = (name: string, kind: Kind) => categories.find(c => c.name === name && c.kind === kind)!.id;
   return {
     categories,
@@ -618,7 +620,7 @@ export function localStore(): Store {
     if (data) return data;
     try { data = JSON.parse(localStorage.getItem(KEY) ?? "null"); } catch { data = null; }
     if (!data) data = demoData();
-    data.categories = data.categories.map(c => ({ ...c, monthlyLimit: c.monthlyLimit ?? null }));
+    data.categories = data.categories.map(c => ({ ...c, monthlyLimit: c.monthlyLimit ?? null, weeklyLimit: c.weeklyLimit ?? null }));
     data.recurring ??= [];
     data.goals ??= [];
     data.goalEntries ??= [];
@@ -782,7 +784,7 @@ export function localStore(): Store {
     },
     async createCategory(name, kind) {
       if (findDuplicate(name, kind)) throw new StoreError(DUPLICATE);
-      const created: Category = { id: crypto.randomUUID(), name: normalizeName(name), kind, monthlyLimit: null };
+      const created: Category = { id: crypto.randomUUID(), name: normalizeName(name), kind, monthlyLimit: null, weeklyLimit: null };
       read().categories.push(created);
       write();
       return created;
@@ -796,6 +798,7 @@ export function localStore(): Store {
         cat.name = normalizeName(patch.name);
       }
       if (patch.monthlyLimit !== undefined) cat.monthlyLimit = cat.kind === "expense" ? patch.monthlyLimit : null;
+      if (patch.weeklyLimit !== undefined) cat.weeklyLimit = cat.kind === "expense" ? patch.weeklyLimit : null;
       write();
       return { ...cat };
     },
