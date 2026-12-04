@@ -67,6 +67,17 @@ export interface Store {
   deleteSearch(id: string): Promise<void>;
   /** Nome curto do atalho; vazio volta a mostrar a própria busca. */
   renameSearch(id: string, name: string): Promise<SavedSearch>;
+  /** Teto de gasto por semana (segunda a domingo); null tira o teto. */
+  saveWeeklyLimit(amount: number | null): Promise<number | null>;
+}
+
+/** Maior teto semanal aceito (o banco aceita até 999.999.999,99). */
+export const MAX_WEEKLY_LIMIT = 999_999_999.99;
+const BAD_WEEKLY_LIMIT = "Informe um valor maior que zero.";
+function checkWeeklyLimit(amount: number | null) {
+  if (amount === null) return null;
+  if (!Number.isFinite(amount) || amount <= 0 || amount > MAX_WEEKLY_LIMIT) throw new StoreError(BAD_WEEKLY_LIMIT);
+  return Math.round(amount * 100) / 100;
 }
 
 /** Busca salva como atalho acima da lista. */
@@ -91,6 +102,7 @@ export type LoadedData = {
   importRules: ImportRule[];
   savedSearches: SavedSearch[];
   trash: TrashBatch[];
+  weeklyLimit: number | null;
 };
 
 /** Erro com mensagem pronta para mostrar ao usuário. */
@@ -249,7 +261,12 @@ export function supabaseStore(supabase: SupabaseClient): Store {
         trash.set(r.batch, b);
       }
 
+      const { data: limitRow, error: limitError } = await supabase.from("weekly_limits").select("amount")
+        .maybeSingle<{ amount: number | string }>();
+      if (limitError) fail(limitError);
+
       return {
+        weeklyLimit: limitRow ? Number(limitRow.amount) : null,
         categories: cats.map(fromCategoryRow), transactions, recurring: rules.map(fromRuleRow),
         goals: goals.map(fromGoalRow), goalEntries: entries.map(fromEntryRow), accounts: accounts.map(fromAccountRow),
         transfers: transfers.map(fromTransferRow), importRules: importRules.map(fromImportRuleRow),
@@ -502,6 +519,22 @@ export function supabaseStore(supabase: SupabaseClient): Store {
       return data;
     },
 
+    async saveWeeklyLimit(raw) {
+      const amount = checkWeeklyLimit(raw);
+      if (amount === null) {
+        const { error } = await supabase.from("weekly_limits").delete().not("user_id", "is", null);
+        if (error) fail(error);
+        return null;
+      }
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user) throw new StoreError("Entre na sua conta para salvar.");
+      const { data, error } = await supabase.from("weekly_limits")
+        .upsert({ user_id: auth.user.id, amount, updated_at: new Date().toISOString() })
+        .select("amount").single<{ amount: number | string }>();
+      if (error || !data) fail(error);
+      return Number(data.amount);
+    },
+
     async saveImportRule(input) {
       const pattern = normalizePattern(input.pattern);
       if (pattern.length < 2) throw new StoreError(BAD_RULE);
@@ -529,6 +562,7 @@ type LocalData = {
   importRules: ImportRule[];
   savedSearches: SavedSearch[];
   trash: TrashBatch[];
+  weeklyLimit?: number | null;
 };
 
 function demoData(): LocalData {
@@ -600,6 +634,7 @@ export function localStore(): Store {
         transfers: [...d.transfers], importRules: d.importRules.map(r => ({ ...r })),
         savedSearches: d.savedSearches.map(x => ({ ...x })),
         trash: d.trash.map(b => ({ ...b, items: b.items.map(t => ({ ...t })) })),
+        weeklyLimit: d.weeklyLimit ?? null,
       };
     },
     async saveTransaction(input) {
@@ -885,6 +920,12 @@ export function localStore(): Store {
       item.name = cleanSearchName(raw);
       write();
       return { ...item };
+    },
+    async saveWeeklyLimit(raw) {
+      const d = read();
+      d.weeklyLimit = checkWeeklyLimit(raw);
+      write();
+      return d.weeklyLimit;
     },
   };
 }

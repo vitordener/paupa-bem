@@ -104,7 +104,7 @@ function dueMessage(items: Due[]) {
   return { title: `${items.length} contas vencem ${inDays}`, body: `${when[0].toUpperCase()}${when.slice(1)}: ${list}. Total ${money(total)}.`, url };
 }
 
-type Week = { user_id: string; expense: number; income: number; prev_expense: number | null; top_category: string | null; top_amount: number | null; tx_count: number };
+type Week = { user_id: string; expense: number; income: number; prev_expense: number | null; top_category: string | null; top_amount: number | null; tx_count: number; weekly_limit: number | null };
 
 /** Domingo que fecha a semana: hoje, se for domingo; senão, o último domingo. */
 function lastSunday(today: string) {
@@ -129,6 +129,12 @@ function weeklyMessage(w: Week, end: string) {
     spent += diff === 0 ? " (o mesmo que a semana anterior)" : ` (${Math.abs(diff)}% ${diff > 0 ? "a mais" : "a menos"} que a semana anterior)`;
   }
   const parts = [`${spent}.`];
+  const limit = w.weekly_limit === null ? 0 : Number(w.weekly_limit);
+  if (limit > 0) {
+    parts.push(expense <= limit
+      ? `Ficou dentro do teto de ${money(limit)} (sobraram ${money(limit - expense)}).`
+      : `Passou ${money(expense - limit)} do teto de ${money(limit)}.`);
+  }
   if (w.top_category && w.top_amount) parts.push(`Maior gasto: ${w.top_category} (${money(Number(w.top_amount))}).`);
   return { title, body: parts.join(" "), url };
 }
@@ -206,7 +212,7 @@ Deno.serve(async req => {
   if (body.mode === "weekly") {
     if (req.headers.get("x-cron-secret") !== cfg.cron_secret) return json({ error: "unauthorized" }, 401);
     const end = typeof body.end === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.end) ? lastSunday(body.end) : lastSunday(brazilDate());
-    const { data: weeks, error: weekError } = await admin.rpc("weekly_push_summaries", { p_end: end, p_hour: hour });
+    const { data: weeks, error: weekError } = await admin.rpc("weekly_push_summaries_v2", { p_end: end, p_hour: hour });
     if (weekError) return json({ error: "weekly" }, 500);
     const byUser = new Map(((weeks ?? []) as Week[]).map(w => [w.user_id, w]));
     if (!byUser.size) return json({ end, users: 0, ...stats });

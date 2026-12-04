@@ -1155,4 +1155,61 @@ html[data-theme="dark"] .select-pick {
     color: #b0c0b6;
     background: #1e1e1e
 }
+html[data-theme="dark"] .wk-limit {
+    background: #232523
+}
+html[data-theme="dark"] .wk-limit-head {
+    color: #b0c0b6
+}
+html[data-theme="dark"] .wk-limit-head b {
+    color: var(--ink)
+}
+html[data-theme="dark"] .wk-limit-track {
+    background: #25332b
+}
+html[data-theme="dark"] .wk-limit-fill {
+    background: #65c598
+}
+html[data-theme="dark"] .wk-limit.warning .wk-limit-track {
+    background: #342b17
+}
+html[data-theme="dark"] .wk-limit.warning .wk-limit-fill {
+    background: #b77900
+}
+html[data-theme="dark"] .wk-limit.over .wk-limit-track {
+    background: #412d2e
+}
+html[data-theme="dark"] .wk-limit.over .wk-limit-fill {
+    background: #ff6863
+}
+html[data-theme="dark"] .wk-limit-text {
+    color: #b0c0b6
+}
+html[data-theme="dark"] .wk-limit-text b {
+    color: var(--ink)
+}
+html[data-theme="dark"] .wk-limit.over .wk-limit-text b {
+    color: #f48b76
+}
+html[data-theme="dark"] .wk-limit-form {
+    border: 1px solid var(--line);
+    background: #202121
+}
+html[data-theme="dark"] .wk-limit-form label {
+    color: #b0c0b6
+}
+html[data-theme="dark"] .wk-limit-form input {
+    border: 1px solid #2c312d;
+    color: #cfe2d6;
+    background: #1e1e1e
+}
+html[data-theme="dark"] .wk-limit-form input:focus {
+    border-color: #408164
+}
+html[data-theme="dark"] .wk-limit-hint {
+    color: #94a29c
+}
+html[data-theme="dark"] .wk-limit-remove {
+    color: #f48b76
+}
 html[data-theme="dark"]{--bg:#121413}

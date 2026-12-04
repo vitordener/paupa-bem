@@ -73,6 +73,7 @@ export default function Home() {
   const [report, setReport] = useState(false);
   const [importRules, setImportRules] = useState<ImportRule[]>([]);
   const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
+  const [weeklyLimit, setWeeklyLimit] = useState<number | null>(null);
   // Atalho sendo renomeado (o campo aparece no lugar do botão).
   const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null);
   const renameBusy = useRef(false);
@@ -168,6 +169,7 @@ export default function Home() {
         setTransfers(data.transfers);
         setImportRules(data.importRules);
         setSavedSearches(data.savedSearches);
+        setWeeklyLimit(data.weeklyLimit);
         setTrash(data.trash);
       })
       .catch(() => { if (!cancelled) setLoadError("Não foi possível carregar seus dados. Recarregue a página para tentar de novo."); })
@@ -899,7 +901,8 @@ export default function Home() {
             <div className="side-stack">
             {loaded && !loadError && <AccountsPanel accounts={accounts} balances={balances} statements={statements} unassigned={accounts.length ? unassigned : 0} selected={accountFilter} onSelect={changeAccountFilter} onManage={() => setAccountManager(true)} onTransfer={() => { setPayPrefill(null); setTransferForm("new"); }}
               onPay={(card, amount) => { setPayPrefill({ toId: card.id, amount, note: `Fatura ${card.name}` }); setTransferForm("new"); }} />}
-            {loaded && !loadError && now && <WeekPanel items={transactions} today={todayLocal()} nameOf={nameOf} />}
+            {loaded && !loadError && now && <WeekPanel items={transactions} today={todayLocal()} nameOf={nameOf}
+              limit={weeklyLimit} onSaveLimit={async amount => setWeeklyLimit(await store.saveWeeklyLimit(amount))} />}
             {loaded && !loadError && <GoalsPanel goals={goals} savedBy={savedBy} month={currentMonth()} onOpen={g => setOpenGoalId(g.id)} onCreate={() => setGoalForm("new")} />}
             {now && <UpcomingPanel rules={recurring} names={categoryNames} today={todayLocal()} onManage={() => setRulesManager({ focusId: null })} />}
             <BudgetPanel
