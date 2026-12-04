@@ -514,3 +514,8 @@ button.transaction-row:hover{background:#f6faf7}button.transaction-row:focus-vis
 .wk-hist-readout{margin:8px 0 0;font-size:11px;color:#536158}.wk-hist-readout b{color:var(--ink)}
 .wk-hist-note{margin:3px 0 0;font-size:10px;color:#7c8983}
 .wk-hist-axis{display:flex;justify-content:space-between;margin:4px 0 0;font-size:10px;color:#7c8983}
+.rule-offer-list li{display:grid;gap:6px}
+.rule-offer-old{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;background:#fff;border:1px solid #dbe8e0;border-radius:9px;padding:8px 10px;color:#7c8983}
+.rule-offer-old svg{flex-shrink:0}
+.rule-offer-old p{margin:0;flex:1 1 220px;font-size:11px;line-height:1.5;color:#3d4a42}.rule-offer-old p span{color:#7c8983}
+.rule-offer-applied{font-size:11px;color:#536158}

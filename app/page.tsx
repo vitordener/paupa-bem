@@ -546,6 +546,19 @@ export default function Home() {
     }
   }
 
+  /** Regra nova aplicada aos lançamentos antigos (pela sugestão depois de mudar vários), com desfazer. */
+  async function applyRuleToOld(ids: string[], categoryId: string) {
+    const items = transactions.filter(t => ids.includes(t.id));
+    const before = groupBy(items, t => t.categoryId);
+    await recategorize(ids, categoryId);
+    const n = ids.length;
+    setUndo({
+      key: Date.now(),
+      message: `${n === 1 ? "1 lançamento antigo foi" : `${n} lançamentos antigos foram`} para “${shortTitle(nameOf(categoryId))}”.`,
+      revert: async () => { for (const [old, list] of before) await recategorize(list, old); },
+    });
+  }
+
   async function changeSelectedAccount(accountId: string | null) {
     const items = transactions.filter(t => selected.has(t.id) && t.accountId !== accountId);
     if (!items.length) { stopSelecting(); return; }
@@ -855,7 +868,8 @@ export default function Home() {
               )}
               {ruleOffer && !selecting && (
                 <RuleOffer key={`${ruleOffer.categoryId}-${ruleOffer.suggestions.map(x => x.pattern).join("|")}`} offer={ruleOffer}
-                  onCreate={saveImportRule} onClose={() => setRuleOffer(null)} />
+                  rules={importRules} transactions={transactions} nameOf={nameOf}
+                  onCreate={saveImportRule} onApply={applyRuleToOld} onClose={() => setRuleOffer(null)} />
               )}
               {selecting && (() => {
                 const chosen = transactions.filter(t => selected.has(t.id));

@@ -1284,4 +1284,18 @@ html[data-theme="dark"] .wk-hist-note {
 html[data-theme="dark"] .wk-hist-axis {
     color: #94a29c
 }
+html[data-theme="dark"] .rule-offer-old {
+    background: #1e1e1e;
+    border: 1px solid #2c3630;
+    color: #94a29c
+}
+html[data-theme="dark"] .rule-offer-old p {
+    color: #c1d0c6
+}
+html[data-theme="dark"] .rule-offer-old p span {
+    color: #94a29c
+}
+html[data-theme="dark"] .rule-offer-applied {
+    color: #b0c0b6
+}
 html[data-theme="dark"]{--bg:#121413}

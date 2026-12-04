@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Wand2, X } from "lucide-react";
+import { Check, History, Wand2, X } from "lucide-react";
 import { StoreError } from "@/lib/store";
 import { matchRule, normalizePattern, suggestPattern, type ImportRule } from "@/lib/statement";
 
@@ -45,16 +45,39 @@ export function suggestRules(
   return out.sort((a, b) => b.count - a.count || a.pattern.localeCompare(b.pattern)).slice(0, MAX);
 }
 
-type Row = { value: string; state: "idle" | "saving" | "done" | "error"; error?: string };
+type Row = { value: string; state: "idle" | "saving" | "done" | "error"; error?: string; applying?: boolean; applied?: number };
+type Tx = { id: string; title: string; kind: "income" | "expense"; categoryId: string; split?: string | null };
 
-export default function RuleOffer({ offer, onCreate, onClose }: {
+/** Lançamentos antigos que a regra pega e que estão em outra categoria (compras divididas ficam de fora). */
+export function pendingForRule(rule: ImportRule, rules: ImportRule[], transactions: Tx[]) {
+  if (!rule.categoryId) return [];
+  return transactions.filter(t => !t.split && t.kind === rule.kind && t.categoryId !== rule.categoryId && matchRule(t.title, t.kind, rules)?.id === rule.id);
+}
+
+export default function RuleOffer({ offer, rules, transactions, nameOf, onCreate, onApply, onClose }: {
   offer: RuleOfferData;
+  /** Regras atuais (já com as criadas aqui). */
+  rules: ImportRule[];
+  transactions: Tx[];
+  nameOf: (id: string) => string;
   onCreate: (rule: Omit<ImportRule, "id">) => Promise<unknown>;
+  /** Muda os antigos para a categoria da regra (com desfazer). */
+  onApply: (ids: string[], categoryId: string) => Promise<void>;
   onClose: () => void;
 }) {
   const [rows, setRows] = useState<Row[]>(() => offer.suggestions.map(s => ({ value: s.pattern, state: "idle" })));
   const set = (i: number, r: Partial<Row>) => setRows(prev => prev.map((x, k) => (k === i ? { ...x, ...r } : x)));
   const allDone = rows.every(r => r.state === "done");
+
+  async function apply(i: number, ids: string[]) {
+    set(i, { applying: true, error: undefined });
+    try {
+      await onApply(ids, offer.categoryId);
+      set(i, { applying: false, applied: ids.length });
+    } catch (e) {
+      set(i, { applying: false, error: e instanceof StoreError ? e.message : "Não foi possível mudar os lançamentos agora." });
+    }
+  }
 
   async function create(i: number) {
     const pattern = normalizePattern(rows[i].value);
@@ -74,7 +97,7 @@ export default function RuleOffer({ offer, onCreate, onClose }: {
         <Wand2 size={15} aria-hidden="true" />
         <p>
           {allDone
-            ? <>Pronto: nos próximos extratos, {rows.length === 1 ? "esse lançamento já vem" : "esses lançamentos já vêm"} em <b>{offer.categoryName}</b>.</>
+            ? <>Pronto: nos próximos extratos, {offer.suggestions.reduce((n, x) => n + x.count, 0) === 1 ? "esse lançamento já vem" : "esses lançamentos já vêm"} em <b>{offer.categoryName}</b>.</>
             : <>Usar <b>{offer.categoryName}</b> também nos próximos extratos? A regra vale para {offer.kind === "income" ? "entradas" : "saídas"} com este texto na descrição.</>}
         </p>
         <button type="button" className="icon-button rule-offer-close" aria-label={allDone ? "Fechar" : "Agora não"} title={allDone ? "Fechar" : "Agora não"} onClick={onClose}><X size={14} /></button>
@@ -84,9 +107,32 @@ export default function RuleOffer({ offer, onCreate, onClose }: {
           const r = rows[i];
           return (
             <li key={s.pattern}>
-              {r.state === "done" ? (
-                <span className="rule-offer-done"><Check size={13} /> “{r.value}” → {offer.categoryName}</span>
-              ) : (
+              {r.state === "done" ? (() => {
+                const rule = rules.find(x => x.kind === offer.kind && x.pattern === r.value);
+                const pending = rule ? pendingForRule(rule, rules, transactions) : [];
+                const n = pending.length;
+                return (
+                  <>
+                    <span className="rule-offer-done"><Check size={13} /> “{r.value}” → {offer.categoryName}</span>
+                    {n > 0 && (
+                      <div className="rule-offer-old" role="group" aria-label={`Lançamentos antigos com “${r.value}”`}>
+                        <History size={14} aria-hidden="true" />
+                        <p>
+                          {n === 1 ? "Há 1 lançamento antigo" : `Há ${n} lançamentos antigos`} com “{r.value}” em outra categoria:{" "}
+                          <span>{pending.slice(0, 3).map(t => `${t.title} (${nameOf(t.categoryId)})`).join(" · ")}{n > 3 ? ` · e mais ${n - 3}` : ""}</span>
+                        </p>
+                        <button type="button" className="chip rule-offer-create" disabled={r.applying} onClick={() => apply(i, pending.map(t => t.id))}>
+                          {r.applying ? "Mudando..." : n === 1 ? "Mudar 1 lançamento" : `Mudar ${n} lançamentos`}
+                        </button>
+                      </div>
+                    )}
+                    {n === 0 && !!r.applied && (
+                      <span className="rule-offer-applied" role="status">{r.applied === 1 ? "1 lançamento antigo também foi" : `${r.applied} lançamentos antigos também foram`} para {offer.categoryName}.</span>
+                    )}
+                    {r.error && <span className="form-error rule-offer-error" role="alert">{r.error}</span>}
+                  </>
+                );
+              })() : (
                 <form onSubmit={e => { e.preventDefault(); create(i); }}>
                   <input value={r.value} maxLength={60} aria-label={`Texto da regra (sugestão: ${s.pattern})`}
                     onChange={e => set(i, { value: e.target.value, state: "idle", error: undefined })} />
