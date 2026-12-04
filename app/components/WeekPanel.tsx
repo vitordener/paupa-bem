@@ -85,7 +85,7 @@ export default function WeekPanel({ items, today, nameOf, limit, onSaveLimit }: 
             <input autoFocus inputMode="decimal" value={value} onChange={e => setValue(e.target.value)} placeholder="Ex.: 500,00"
               onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); setEditing(false); } }} />
           </label>
-          <p className="wk-limit-hint">Vale para toda semana, de segunda a domingo. No resumo de domingo você vê se ficou dentro.</p>
+          <p className="wk-limit-hint">Vale para toda semana, de segunda a domingo. Com as notificações ativadas (sino no topo), você recebe um aviso ao chegar a 80% e a 100% do teto, e o resumo de domingo diz se ficou dentro.</p>
           {error && <p className="form-error" role="alert">{error}</p>}
           <div className="wk-limit-actions">
             {limit !== null && <button type="button" className="text-button wk-limit-remove" disabled={busy} onClick={() => save(true)}>Remover teto</button>}

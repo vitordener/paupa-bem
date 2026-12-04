@@ -5,6 +5,8 @@
 //    pedido pelo próprio banco quando um lançamento faz a categoria passar do nível.
 //  - {"mode":"due"} com o cabeçalho x-cron-secret: todo dia, o que vence daqui a 1, 2 ou 3 dias, conforme a preferência
 //    de cada pessoa (fatura do cartão e despesas mensais). Quem desligou um tipo de aviso não recebe (filtrado no banco).
+//  - {"mode":"weekly-limit","alerts":[...]} com o cabeçalho x-cron-secret: aviso do teto da semana (80% ou 100%),
+//    pedido pelo próprio banco quando um lançamento faz o gasto da semana passar do nível.
 //  - {"mode":"weekly"} com o cabeçalho x-cron-secret: todo domingo, a semana (segunda a domingo) comparada com a anterior.
 //  - {"mode":"purge"} com o cabeçalho x-cron-secret: todo dia, apaga da lixeira o que passou de 30 dias e as fotos sem uso.
 //  - "hour" (9 ou 20) nos modos agendados: só para quem escolheu receber nesse horário (sem "hour" = 9).
@@ -71,6 +73,32 @@ function budgetMessage(a: BudgetAlert) {
   return {
     title: `${a.category}: ${Math.floor((spent / limit) * 100)}% do limite`,
     body: `Você já gastou ${money(spent)} de ${money(limit)} em ${name}. Restam ${money(Math.max(limit - spent, 0))}.`,
+    url,
+  };
+}
+
+type WeeklyLimitAlert = { user_id: string; spent: number; limit: number; level: number; week: string; today: string };
+
+function weeklyLimitMessage(a: WeeklyLimitAlert) {
+  const spent = Number(a.spent), limit = Number(a.limit);
+  const daysLeft = 7 - ((new Date(`${a.today}T12:00:00Z`).getUTCDay() + 6) % 7);
+  const until = daysLeft <= 1 ? "Hoje é o último dia da semana." : `Faltam ${daysLeft} dias até domingo, contando hoje.`;
+  const url = "/";
+  if (a.level >= 100) {
+    const over = spent - limit;
+    return {
+      title: "Teto da semana atingido",
+      body: over > 0.005
+        ? `Você gastou ${money(spent)} nesta semana: ${money(over)} acima do teto de ${money(limit)}. ${until}`
+        : `Você gastou todo o teto de ${money(limit)} desta semana. ${until}`,
+      url,
+    };
+  }
+  const left = Math.max(limit - spent, 0);
+  const perDay = daysLeft > 1 ? ` (cerca de ${money(Math.floor((left / daysLeft) * 100) / 100)}/dia)` : "";
+  return {
+    title: `Semana: ${Math.floor((spent / limit) * 100)}% do teto`,
+    body: `Você já gastou ${money(spent)} de ${money(limit)} nesta semana. Restam ${money(left)} até domingo${perDay}.`,
     url,
   };
 }
@@ -189,6 +217,20 @@ Deno.serve(async req => {
     for (const a of alerts) {
       const msg = budgetMessage(a);
       for (const sub of (subs as Sub[]).filter(x => x.user_id === a.user_id)) await send(sub, msg, `orcamento-${a.month}-${a.category}`);
+    }
+    return json(stats);
+  }
+
+  if (body.mode === "weekly-limit") {
+    if (req.headers.get("x-cron-secret") !== cfg.cron_secret) return json({ error: "unauthorized" }, 401);
+    const alerts = (Array.isArray(body.alerts) ? body.alerts : []).slice(0, 200) as WeeklyLimitAlert[];
+    const users = [...new Set(alerts.map(a => a.user_id))];
+    if (!users.length) return json(stats);
+    const { data: subs, error: subsError } = await admin.from("push_subscriptions").select("id, user_id, endpoint, p256dh, auth").in("user_id", users);
+    if (subsError) return json({ error: "subscriptions" }, 500);
+    for (const a of alerts) {
+      const msg = weeklyLimitMessage(a);
+      for (const sub of (subs as Sub[]).filter(x => x.user_id === a.user_id)) await send(sub, msg, `teto-semana-${a.week}`);
     }
     return json(stats);
   }

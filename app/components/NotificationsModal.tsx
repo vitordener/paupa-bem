@@ -93,7 +93,7 @@ export default function NotificationsModal({ supabase, onClose }: { supabase: Su
             <Switch label="Resumo da semana" on={!!prefs?.weeklySummary} disabled={!supabase || !prefs} onChange={v => changePrefs({ weeklySummary: v })} />
           </div>
           <div className="nt-pref">
-            <span><b>Orçamento</b><small>Na hora do lançamento, quando uma categoria com limite chega a 80% e a 100% no mês.</small></span>
+            <span><b>Orçamento</b><small>Na hora do lançamento, quando uma categoria com limite chega a 80% e a 100% no mês, ou o gasto da semana chega a 80% e a 100% do teto.</small></span>
             <Switch label="Orçamento" on={!!prefs?.budget} disabled={!supabase || !prefs} onChange={v => changePrefs({ budget: v })} />
           </div>
           <div className="nt-pref">
@@ -142,6 +142,10 @@ export default function NotificationsModal({ supabase, onClose }: { supabase: Su
           <div className="nt-example" aria-label="Exemplo de aviso de orçamento">
             <span className="brand-mark nt-icon" aria-hidden="true">P</span>
             <span><b>Alimentação: 85% do limite</b><small>Você já gastou R$ 850,00 de R$ 1.000,00 em dezembro. Restam R$ 150,00.</small></span>
+          </div>
+          <div className="nt-example" aria-label="Exemplo de aviso do teto da semana">
+            <span className="brand-mark nt-icon" aria-hidden="true">P</span>
+            <span><b>Semana: 85% do teto</b><small>Você já gastou R$ 425,00 de R$ 500,00 nesta semana. Restam R$ 75,00 até domingo (cerca de R$ 25,00/dia).</small></span>
           </div>
           <div className="nt-example" aria-label="Exemplo de aviso de conta a vencer">
             <span className="brand-mark nt-icon" aria-hidden="true">P</span>
