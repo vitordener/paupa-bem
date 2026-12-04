@@ -1,5 +1,5 @@
 // Testes do resumo da semana: node --no-warnings lib/week.test.ts
-import { weekSummary, type WeekItem } from "./week.ts";
+import { weekHistory, weekSummary, type WeekItem } from "./week.ts";
 
 let fails = 0;
 const ok = (c: boolean, m: string) => { console.log(`${c ? "OK  " : "FAIL"} ${m}`); if (!c) fails++; };
@@ -33,5 +33,22 @@ ok(empty.spent === 0 && empty.top === null && empty.change === null, "semana vaz
 const year = weekSummary([e("2026-12-28", 7)], "2027-01-01");
 ok(year.start === "2026-12-28" && year.spent === 7, "virada de ano");
 
+
+// Histórico: semanas fechadas antes desta, desde a semana do primeiro lançamento.
+const hist = weekHistory([
+  e("2026-10-14", 40), e("2026-10-18", 10),            // semana de 12/10
+  e("2026-11-02", 300), e("2026-11-08", 25.5),         // semana de 02/11
+  e("2026-11-29", 70),                                  // domingo passado
+  e("2026-12-01", 999),                                 // esta semana: fora
+  { kind: "income", amount: 4800, date: "2026-11-05", categoryId: "sal" },
+], "2026-12-03");
+ok(hist.length === 7 && hist[0].start === "2026-10-12" && hist[6].start === "2026-11-23" && hist[6].end === "2026-11-29", `7 semanas desde o primeiro lançamento: ${hist[0]?.start} a ${hist.at(-1)?.end}`);
+ok(hist.map(h => h.spent).join() === "50,0,0,325.5,0,0,70", `gasto por semana: ${hist.map(h => h.spent).join()}`);
+const young = weekHistory([e("2026-11-20", 30), e("2026-11-24", 12)], "2026-12-03");
+ok(young.length === 2 && young[0].start === "2026-11-16" && young.map(h => h.spent).join() === "30,12", "começa no primeiro lançamento");
+ok(weekHistory([e("2026-12-01", 5)], "2026-12-03").length === 0 && weekHistory([], "2026-12-03").length === 0, "sem semana fechada: vazio");
+const long = weekHistory([e("2026-01-05", 1), e("2026-11-29", 9)], "2026-12-03");
+ok(long.length === 8 && long[0].start === "2026-10-05" && long.at(-1)!.spent === 9, "no máximo 8 semanas");
+ok(weekHistory([e("2026-11-01", 5)], "2026-11-30", 3).map(h => h.start).join() === "2026-11-09,2026-11-16,2026-11-23", "segunda-feira: até a semana anterior");
 if (fails) { console.log(`\n${fails} falha(s)`); process.exit(1); }
 console.log("\nTudo certo.");

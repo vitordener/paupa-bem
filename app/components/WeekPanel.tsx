@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Check, Gauge } from "lucide-react";
 import { money, parseAmount } from "@/lib/finance";
 import { StoreError } from "@/lib/store";
-import { weekSummary, type WeekItem } from "@/lib/week";
+import { weekHistory, weekSummary, type WeekItem } from "@/lib/week";
 
 const SHORT = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 const LONG = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"];
@@ -25,6 +25,8 @@ export default function WeekPanel({ items, today, nameOf, limit, onSaveLimit }: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const w = useMemo(() => weekSummary(items, today), [items, today]);
+  const history = useMemo(() => weekHistory(items, today), [items, today]);
+  const [histFocus, setHistFocus] = useState<number | null>(null);
   const todayIdx = w.days.findIndex(d => d.date === today);
   const [focus, setFocus] = useState(todayIdx);
   const max = Math.max(1, ...w.days.map(d => Math.max(d.future ? 0 : d.spent, d.prev)));
@@ -112,6 +114,33 @@ export default function WeekPanel({ items, today, nameOf, limit, onSaveLimit }: 
                 ? <><b>Chegou ao teto.</b> {daysLeft === 1 ? "Hoje é o último dia da semana." : `Faltam ${daysLeft} dias até domingo.`}</>
                 : <><b>Restam {money(left)}</b> até domingo{daysLeft > 1 ? <> · cerca de {money(Math.floor((left / daysLeft) * 100) / 100)}/dia nos {daysLeft} dias que faltam</> : " · hoje é o último dia"}.{status === "warning" && " Já usou mais de 80%."}</>}
           </p>
+          {history.length >= 2 && (() => {
+            const within = history.filter(h => h.spent <= limit).length;
+            const top = Math.max(limit * 1.15, ...history.map(h => h.spent));
+            const hi = histFocus !== null && history[histFocus] ? histFocus : history.length - 1;
+            const h = history[hi];
+            const describe = (x: typeof h) => x.spent <= limit
+              ? `dentro do teto (sobraram ${money(limit - x.spent)})`
+              : `${money(x.spent - limit)} acima do teto`;
+            return (
+              <div className="wk-hist">
+                <p className="wk-hist-title"><b>Últimas {history.length} semanas:</b> dentro do teto em {within} de {history.length}</p>
+                <div className="wk-hist-chart" role="group" aria-label="Gasto das últimas semanas comparado com o teto atual">
+                  <i className="wk-hist-line" style={{ bottom: `${(limit / top) * 100}%` }} aria-hidden="true" />
+                  {history.map((x, i) => (
+                    <button key={x.start} type="button" className={`wk-hist-bar${x.spent > limit ? " over" : ""}${i === hi ? " selected" : ""}`}
+                      aria-pressed={i === hi} aria-label={`Semana de ${ddmm(x.start)} a ${ddmm(x.end)}: ${money(x.spent)}, ${describe(x)}`}
+                      onMouseEnter={() => setHistFocus(i)} onFocus={() => setHistFocus(i)} onClick={() => setHistFocus(i)}>
+                      <span style={{ height: `${Math.max((x.spent / top) * 100, x.spent > 0 ? 3 : 0)}%` }} />
+                    </button>
+                  ))}
+                </div>
+                <p className="wk-hist-axis" aria-hidden="true"><span>sem. de {ddmm(history[0].start)}</span><span>sem. passada</span></p>
+                <p className="wk-hist-readout" aria-live="polite"><b>{ddmm(h.start)} a {ddmm(h.end)}:</b> {money(h.spent)} · {describe(h)}</p>
+                <p className="wk-hist-note">Comparando com o teto atual. A linha tracejada é o teto.</p>
+              </div>
+            );
+          })()}
         </div>
       )}
       {w.top && <p className="wk-top">Maior gasto: <b>{nameOf(w.top.categoryId)}</b> ({money(w.top.amount)})</p>}

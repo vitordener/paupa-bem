@@ -1245,4 +1245,43 @@ html[data-theme="dark"] .rule-offer-create {
 html[data-theme="dark"] .rule-offer-done {
     color: var(--green)
 }
+html[data-theme="dark"] .wk-hist {
+    border-top: 1px solid #2a322d
+}
+html[data-theme="dark"] .wk-hist-title {
+    color: #b0c0b6
+}
+html[data-theme="dark"] .wk-hist-title b {
+    color: var(--ink)
+}
+html[data-theme="dark"] .wk-hist-chart {
+    border-bottom: 1px solid #303a34
+}
+html[data-theme="dark"] .wk-hist-line {
+    border-top: 1.5px dashed #94a29c
+}
+html[data-theme="dark"] .wk-hist-bar:hover,html[data-theme="dark"] .wk-hist-bar.selected {
+    background: #282f2b
+}
+html[data-theme="dark"] .wk-hist-bar:focus-visible {
+    outline: 2px solid var(--green)
+}
+html[data-theme="dark"] .wk-hist-bar span {
+    background: #65c598
+}
+html[data-theme="dark"] .wk-hist-bar.over span {
+    background: #ff6863
+}
+html[data-theme="dark"] .wk-hist-readout {
+    color: #b0c0b6
+}
+html[data-theme="dark"] .wk-hist-readout b {
+    color: var(--ink)
+}
+html[data-theme="dark"] .wk-hist-note {
+    color: #94a29c
+}
+html[data-theme="dark"] .wk-hist-axis {
+    color: #94a29c
+}
 html[data-theme="dark"]{--bg:#121413}
