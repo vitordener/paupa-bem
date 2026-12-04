@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BellOff, BellRing, CircleCheck, Share, X } from "lucide-react";
+import { BellOff, BellRing, CalendarCheck, CircleCheck, Share, X } from "lucide-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  DEFAULT_PREFS, disablePush, enablePush, getNotificationPrefs, pushState, PushError, saveNotificationPrefs, sendTestPush,
+  DEFAULT_PREFS, disablePush, enablePush, getNotificationPrefs, pushState, PushError, saveNotificationPrefs, sendTestPush, sendWeeklyPreview,
   type NotificationPrefs, type PushState,
 } from "@/lib/push";
 
@@ -23,7 +23,7 @@ function Switch({ on, disabled, label, onChange }: { on: boolean; disabled?: boo
 /** Escolher quais avisos receber (por conta) e ativar as notificações neste aparelho. */
 export default function NotificationsModal({ supabase, onClose }: { supabase: SupabaseClient | null; onClose: () => void }) {
   const [state, setState] = useState<PushState | null>(null);
-  const [busy, setBusy] = useState<"" | "on" | "off" | "test">("");
+  const [busy, setBusy] = useState<"" | "on" | "off" | "test" | "weekly">("");
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
 
@@ -57,7 +57,7 @@ export default function NotificationsModal({ supabase, onClose }: { supabase: Su
     }
   }
 
-  async function run(kind: "on" | "off" | "test", action: () => Promise<void>, done: string) {
+  async function run(kind: "on" | "off" | "test" | "weekly", action: () => Promise<void>, done: string) {
     setBusy(kind);
     setError("");
     setInfo("");
@@ -169,6 +169,10 @@ export default function NotificationsModal({ supabase, onClose }: { supabase: Su
             <button type="button" className="primary-button submit-button" disabled={!!busy}
               onClick={() => run("test", () => sendTestPush(supabase), "Enviado! A notificação deve chegar em alguns segundos.")}>
               <BellRing size={16} /> {busy === "test" ? "Enviando..." : "Enviar um teste agora"}
+            </button>
+            <button type="button" className="nt-preview-button" disabled={!!busy}
+              onClick={() => run("weekly", () => sendWeeklyPreview(supabase), "Enviado! O resumo da semana passada deve chegar em alguns segundos, do jeito que chega no domingo.")}>
+              <CalendarCheck size={15} /> {busy === "weekly" ? "Enviando..." : "Ver prévia do resumo de domingo"}
             </button>
             <button type="button" className="danger-button" disabled={!!busy}
               onClick={() => run("off", () => disablePush(supabase), "Notificações desativadas neste aparelho.")}>

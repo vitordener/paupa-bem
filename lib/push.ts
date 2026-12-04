@@ -94,3 +94,9 @@ export async function saveNotificationPrefs(supabase: SupabaseClient, prefs: Not
   });
   if (error) throw new PushError("Não foi possível salvar a preferência. Verifique a conexão e tente de novo.");
 }
+
+/** Prévia do resumo de domingo: a última semana fechada, só nos aparelhos deste usuário. */
+export async function sendWeeklyPreview(supabase: SupabaseClient) {
+  const { data, error } = await supabase.functions.invoke("monthly-summary", { body: { mode: "weekly-test" } });
+  if (error || !data || data.sent === 0) throw new PushError("Não foi possível enviar a prévia agora. Tente de novo em instantes.");
+}

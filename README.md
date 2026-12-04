@@ -67,7 +67,7 @@ No Render, as mesmas duas variáveis ficam em Environment. Como começam com `NE
 - `app/components/ReceiptField.tsx`: anexar, ver, trocar e remover a foto do comprovante
 - `app/components/AnnualReport.tsx` e `lib/report.ts`: relatório do ano (totais, mês a mês, categorias, destaques e tabela), com "Salvar PDF" pela impressão do navegador. Testes: `npm run test:report`
 - `app/components/ImportModal.tsx`: importa o extrato do banco (OFX ou CSV), marca duplicados e transferências, sugere categorias e gerencia as regras de importação ("uber" → Transporte), com opção de aplicar a regra aos lançamentos antigos
-- `app/components/NotificationsModal.tsx`: escolher quais avisos receber (resumo do mês e da semana, orçamento, contas a vencer e a antecedência) e ativar as notificações no aparelho
+- `app/components/NotificationsModal.tsx`: escolher quais avisos receber (resumo do mês e da semana, orçamento, contas a vencer e a antecedência) e ativar as notificações no aparelho. Com as notificações ativadas, "Enviar um teste agora" manda o resumo do mês até agora e "Ver prévia do resumo de domingo" manda o resumo da última semana fechada (segunda a domingo), igual ao que chega no domingo, só para os aparelhos de quem pediu (`mode: "weekly-test"` da função `monthly-summary`, com o login do usuário; `sendWeeklyPreview` em `lib/push.ts`)
 - `app/components/InstallPrompt.tsx`: convite para instalar o app no celular (Android e iPhone)
 - `app/components/PwaSetup.tsx`: registra o service worker (só em produção)
 - `app/components/ThemeToggle.tsx`: alterna o tema (automático, claro, escuro)

@@ -311,6 +311,16 @@ html[data-theme="dark"] .danger-button {
 html[data-theme="dark"] .danger-button:hover {
     background: #292220
 }
+html[data-theme="dark"] .nt-preview-button {
+    background: #1e1e1e;
+    color: var(--green);
+    border: 1px solid #293b31
+}
+@media (hover:hover) {
+    html[data-theme="dark"] .nt-preview-button:hover {
+        background: #232523
+    }
+}
 html[data-theme="dark"] .period-bar {
     background: #1e1e1e;
     border: 1px solid var(--line)

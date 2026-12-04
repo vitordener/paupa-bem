@@ -10,6 +10,7 @@
 //    o teto da semana só daquela categoria.
 //  - {"mode":"weekly"} com o cabeçalho x-cron-secret: todo domingo, a semana (segunda a domingo) comparada com a anterior,
 //    com o teto que valia na semana e como terminou cada categoria com teto (texto em weekly.ts).
+//  - {"mode":"weekly-test"} com o login do usuário: prévia do resumo de domingo (última semana fechada), só para os aparelhos dele.
 //  - {"mode":"purge"} com o cabeçalho x-cron-secret: todo dia, apaga da lixeira o que passou de 30 dias e as fotos sem uso.
 //  - "hour" (9 ou 20) nos modos agendados: só para quem escolheu receber nesse horário (sem "hour" = 9).
 import { createClient } from "npm:@supabase/supabase-js@2.49.1";
@@ -256,6 +257,22 @@ Deno.serve(async req => {
     if (subsError) return json({ error: "subscriptions" }, 500);
     for (const sub of (subs ?? []) as Sub[]) await send(sub, weeklyMessage(byUser.get(sub.user_id)!, end), `semana-${end}`);
     return json({ end, users: byUser.size, ...stats });
+  }
+
+  if (body.mode === "weekly-test") {
+    // Prévia: o mesmo resumo de domingo da última semana fechada, só para os aparelhos de quem pediu.
+    const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+    const { data: auth } = await admin.auth.getUser(jwt);
+    if (!auth?.user) return json({ error: "unauthorized" }, 401);
+    const end = lastSunday(brazilDate());
+    const { data: weeks, error: weekError } = await admin.rpc("weekly_push_summaries_v3", { p_end: end, p_user: auth.user.id });
+    if (weekError) return json({ error: "weekly" }, 500);
+    const week = ((weeks ?? []) as Week[]).find(w => w.user_id === auth.user.id);
+    if (!week) return json({ end, ...stats });
+    const { data: subs, error: subsError } = await admin.from("push_subscriptions").select("id, user_id, endpoint, p256dh, auth").eq("user_id", auth.user.id);
+    if (subsError) return json({ error: "subscriptions" }, 500);
+    for (const sub of (subs ?? []) as Sub[]) await send(sub, weeklyMessage(week, end), `semana-${end}`);
+    return json({ end, ...stats });
   }
 
   let onlyUser: string | null = null;
