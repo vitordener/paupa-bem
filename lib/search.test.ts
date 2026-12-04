@@ -58,5 +58,37 @@ ok(JSON.stringify(labels) === JSON.stringify(["Só saídas", "Valor acima de R$ 
 ok(parseSearch("mercado").labels.length === 0, "texto puro não mostra rótulos");
 ok(parseSearch("2025").labels[0] === "Ano 2025 ou valor R$ 2.025,00", "rótulo de ano");
 
+// Períodos relativos a hoje (hoje = sexta, 04/12/2026).
+const T = "2026-12-04";
+const at = (q: string) => items.filter(i => matchSearch(parseSearch(q, T), i)).map(i => i.id).join(",");
+const eqT = (q: string, want: string) => { const got = at(q); ok(got === want, `"${q}" (hoje ${T}) → ${got}${got === want ? "" : ` (esperado ${want})`}`); };
+eqT("este mês", "aluguel");
+eqT("esse mes", "aluguel");
+eqT("mês passado", "mercado,uber,salario,transf");
+eqT("saídas do mês passado", "mercado,uber");
+eqT("últimos 30 dias", "mercado,uber,salario,transf"); // 05/11 a 04/12
+eqT("últimos 29 dias", "mercado,uber,transf");
+eqT("nos últimos 30 dias > 50", "mercado,salario,transf");
+eqT("últimos 3 meses", "mercado,uber,salario,transf");
+eqT("última 1 semana", "");
+eqT("este ano", "mercado,uber,salario,aluguel,transf");
+eqT("ano passado", "tv");
+eqT("semana passada", "");
+eqT("esta semana", "");                              // 30/11 a 06/12
+eqT("hoje", "");
+eqT("últimos 0 dias", "");                           // 0 não é período: vira busca por texto
+eqT("este mês mercado", "");
+eqT("ultimos 20 dias novembro", "mercado,uber,transf"); // 15/11 a 04/12, só novembro
+const per = parseSearch("saídas últimos 30 dias", T);
+ok(JSON.stringify(per.period) === JSON.stringify({ from: "2026-11-05", to: "2026-12-04" }), "período: " + JSON.stringify(per.period));
+ok(per.labels.join(" | ") === "Só saídas | Últimos 30 dias (05/11 a 04/12)", "rótulo: " + per.labels.join(" | "));
+ok(parseSearch("este mês", T).labels[0] === "Este mês (dezembro)", "rótulo este mês");
+ok(parseSearch("mês passado", "2026-01-10").labels[0] === "Mês passado (dezembro)", "mês passado em janeiro: " + parseSearch("mês passado", "2026-01-10").labels[0]);
+ok(JSON.stringify(parseSearch("mês passado", "2026-01-10").period) === JSON.stringify({ from: "2025-12-01", to: "2025-12-31" }), "mês passado vira o ano");
+ok(parseSearch("esta semana", T).labels[0] === "Esta semana (30/11 a 06/12)", "rótulo semana: " + parseSearch("esta semana", T).labels[0]);
+ok(JSON.stringify(parseSearch("últimos 3 meses", "2026-05-31").period) === JSON.stringify({ from: "2026-03-01", to: "2026-05-31" }), "3 meses no fim do mês: " + JSON.stringify(parseSearch("últimos 3 meses", "2026-05-31").period));
+ok(JSON.stringify(parseSearch("este mês mês passado", T).period) === JSON.stringify({ from: "2026-12-01", to: "2026-11-30" }), "dois períodos sem dia em comum");
+ok(parseSearch("mercado", T).period === null, "sem período: null");
+
 if (fails) { console.log(`\n${fails} falha(s)`); process.exit(1); }
 console.log("\nTudo certo.");

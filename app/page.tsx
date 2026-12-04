@@ -232,7 +232,12 @@ export default function Home() {
   const term = search.trim();
   const parsedSearch = useMemo(() => parseSearch(search), [search]);
   const accountLabel = (id: string | null) => (id ? accountNames.get(id) ?? "Conta excluída" : "Conta excluída");
-  const visibleTx: ListItem[] = inPeriod
+  // Busca com período ("este mês", "últimos 30 dias"): vale o período da busca, não o mês escolhido.
+  const searchPeriod = parsedSearch.period;
+  const shortDate = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}${d.slice(0, 4) === todayLocal().slice(0, 4) ? "" : `/${d.slice(0, 4)}`}`;
+  const searchPeriodText = !searchPeriod || searchPeriod.from > searchPeriod.to ? ""
+    : searchPeriod.from === searchPeriod.to ? shortDate(searchPeriod.from) : `${shortDate(searchPeriod.from)} a ${shortDate(searchPeriod.to)}`;
+  const visibleTx: ListItem[] = (searchPeriod ? transactions : inPeriod)
     .filter(t =>
       (!categoryFilter || t.categoryId === categoryFilter) &&
       (!accountFilter || t.accountId === accountFilter) &&
@@ -245,7 +250,7 @@ export default function Home() {
   // Transferências não têm categoria: somem quando há filtro de categoria.
   const visibleTr: ListItem[] = categoryFilter ? [] : transfers
     .filter(tr =>
-      (period === ALL || tr.date.startsWith(period)) &&
+      (period === ALL || !!searchPeriod || tr.date.startsWith(period)) &&
       (!accountFilter || tr.fromId === accountFilter || tr.toId === accountFilter) &&
       matchesFilters("transfer", tr.amount, tr.date, filters) &&
       matchSearch(parsedSearch, {
@@ -269,7 +274,7 @@ export default function Home() {
           date: item.tr.date, title: item.tr.note || "Transferência", type: "Transferência", category: "",
           account: `${accountLabel(item.tr.fromId)} → ${accountLabel(item.tr.toId)}`, amount: item.tr.amount, installment: "",
         });
-    downloadCsv(csvFilename(period === ALL ? "todo o período" : monthLabel(period)), buildCsv(rows));
+    downloadCsv(csvFilename(searchPeriodText ? searchPeriodText.replace(/\//g, "-") : period === ALL ? "todo o período" : monthLabel(period)), buildCsv(rows));
   }
 
   const filterCount = countFilters(filters);
@@ -806,7 +811,7 @@ export default function Home() {
           <div className="section-grid">
             <div className="panel transactions-panel">
               <div className="panel-heading">
-                <div><h2>Movimentações{accountFilter && <> · {accountFilterName}</>}{categoryFilter && <> · {filterName}</>}</h2><p>{period === ALL ? "Todas as suas entradas e saídas." : `Entradas e saídas de ${monthLabel(period).toLowerCase()}.`}</p></div>
+                <div><h2>Movimentações{accountFilter && <> · {accountFilterName}</>}{categoryFilter && <> · {filterName}</>}</h2><p>{searchPeriod ? (searchPeriodText ? <>Entradas e saídas de {searchPeriodText}, pelo período da busca.</> : "Os períodos da busca não têm nenhum dia em comum.") : period === ALL ? "Todas as suas entradas e saídas." : `Entradas e saídas de ${monthLabel(period).toLowerCase()}.`}</p></div>
                 <div className="panel-actions">
                   {loaded && !loadError && (selecting
                     ? <button type="button" className="text-button" onClick={stopSelecting}>Cancelar seleção</button>
@@ -885,7 +890,7 @@ export default function Home() {
               {parsedSearch.labels.length > 0 ? (
                 <p id="search-help" className="search-help" aria-live="polite"><span>Buscando:</span>{parsedSearch.labels.map(l => <span key={l} className="search-tag">{l}</span>)}</p>
               ) : searchFocus && !search ? (
-                <p id="search-help" className="search-help">Dica: busque por nome, categoria ou conta, ou use <b>&gt; 100</b>, <b>100-200</b>, <b>15/11</b>, <b>novembro</b> ou <b>saídas</b>.</p>
+                <p id="search-help" className="search-help">Dica: busque por nome, categoria ou conta, ou use <b>&gt; 100</b>, <b>100-200</b>, <b>15/11</b>, <b>novembro</b>, <b>este mês</b>, <b>últimos 30 dias</b> ou <b>saídas</b>.</p>
               ) : null}
               {showFilters && <ListFiltersPanel value={filters} onChange={changeFilters}
                 minDate={period === ALL ? undefined : `${period}-01`} maxDate={period === ALL ? undefined : monthEnd(period)} />}
@@ -950,7 +955,7 @@ export default function Home() {
               })()}
               <div className="transaction-list">
                 {!loaded ? <div className="empty">Carregando...</div>
-                  : visible.length === 0 ? <div className="empty">{emptyMessage}{term && period !== ALL && (
+                  : visible.length === 0 ? <div className="empty">{emptyMessage}{term && period !== ALL && !searchPeriod && (
                     <> <button type="button" className="link-button" onClick={() => changePeriod(ALL)}>Buscar em todo o período</button></>
                   )}</div>
                   : listed.map(item => {
