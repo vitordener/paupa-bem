@@ -708,6 +708,49 @@ html[data-theme="dark"] .list-summary {
 html[data-theme="dark"] .list-summary b {
     color: var(--ink)
 }
+html[data-theme="dark"] .list-cats {
+    border: 1px solid var(--line);
+    background: #202121
+}
+html[data-theme="dark"] .list-cats-group h3 {
+    color: #94a29c
+}
+html[data-theme="dark"] .list-cat-row {
+    color: #c1d0c6
+}
+@media (hover:hover) {
+    html[data-theme="dark"] .list-cat-row:hover {
+        background: #252826
+    }
+}
+html[data-theme="dark"] .list-cat-row.on {
+    background: #222b26;
+    border-color: #2b3b32
+}
+html[data-theme="dark"] .list-cat-name {
+    color: var(--ink)
+}
+html[data-theme="dark"] .list-cat-count {
+    color: #757f79
+}
+html[data-theme="dark"] .list-cat-row b {
+    color: var(--ink)
+}
+html[data-theme="dark"] .list-cat-pct {
+    color: #94a29c
+}
+html[data-theme="dark"] .list-cat-track {
+    background: #272a28
+}
+html[data-theme="dark"] .list-cat-fill {
+    background: var(--series-coral)
+}
+html[data-theme="dark"] .list-cats-group.income .list-cat-fill {
+    background: var(--series-green)
+}
+html[data-theme="dark"] .list-cats-note {
+    color: #757f79
+}
 html[data-theme="dark"] .receipt-add {
     border: 1px dashed #36403a;
     color: #b0c0b6

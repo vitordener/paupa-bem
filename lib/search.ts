@@ -193,3 +193,27 @@ export function matchSearch(search: ParsedSearch, item: SearchItem) {
   const text = normalize(item.text);
   return search.parts.every(p => matchPart(p, item, text));
 }
+
+export type CategoryTotal = { categoryId: string; amount: number; count: number; share: number };
+
+/**
+ * Total por categoria do que a lista mostra, separado em saídas e entradas, do maior para o menor.
+ * share: fatia da categoria no total daquele tipo (0 a 1).
+ */
+export function totalsByCategory(items: { categoryId: string; kind: "income" | "expense"; amount: number }[]) {
+  const group = (kind: "income" | "expense") => {
+    const map = new Map<string, { amount: number; count: number }>();
+    let total = 0;
+    for (const t of items) {
+      if (t.kind !== kind) continue;
+      const cur = map.get(t.categoryId) ?? { amount: 0, count: 0 };
+      cur.amount += t.amount; cur.count += 1; total += t.amount;
+      map.set(t.categoryId, cur);
+    }
+    const rows: CategoryTotal[] = [...map].map(([categoryId, v]) => ({
+      categoryId, amount: Math.round(v.amount * 100) / 100, count: v.count, share: total > 0 ? v.amount / total : 0,
+    }));
+    return rows.sort((a, b) => b.amount - a.amount || b.count - a.count || a.categoryId.localeCompare(b.categoryId));
+  };
+  return { expense: group("expense"), income: group("income") };
+}

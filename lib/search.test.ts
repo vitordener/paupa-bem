@@ -1,5 +1,5 @@
 // Testes da busca: node --no-warnings lib/search.test.ts
-import { matchSearch, parseSearch, type SearchItem } from "./search.ts";
+import { matchSearch, parseSearch, totalsByCategory, type SearchItem } from "./search.ts";
 
 let fails = 0;
 const ok = (c: boolean, m: string) => { console.log(`${c ? "OK  " : "FAIL"} ${m}`); if (!c) fails++; };
@@ -90,5 +90,14 @@ ok(JSON.stringify(parseSearch("últimos 3 meses", "2026-05-31").period) === JSON
 ok(JSON.stringify(parseSearch("este mês mês passado", T).period) === JSON.stringify({ from: "2026-12-01", to: "2026-11-30" }), "dois períodos sem dia em comum");
 ok(parseSearch("mercado", T).period === null, "sem período: null");
 
+// Total por categoria.
+const tot = totalsByCategory([
+  { categoryId: "ali", kind: "expense", amount: 289.9 }, { categoryId: "tra", kind: "expense", amount: 23.5 },
+  { categoryId: "ali", kind: "expense", amount: 30.1 }, { categoryId: "sal", kind: "income", amount: 4800 },
+  { categoryId: "tra", kind: "expense", amount: 0.1 }, { categoryId: "tra", kind: "expense", amount: 0.2 },
+]);
+ok(tot.expense.map(r => `${r.categoryId}:${r.amount}:${r.count}:${Math.round(r.share * 1000)}`).join() === "ali:320:2:931,tra:23.8:3:69", "saídas por categoria: " + tot.expense.map(r => `${r.categoryId}:${r.amount}:${r.count}:${Math.round(r.share * 1000)}`).join());
+ok(tot.income.length === 1 && tot.income[0].share === 1, "entradas por categoria");
+ok(totalsByCategory([]).expense.length === 0, "lista vazia");
 if (fails) { console.log(`\n${fails} falha(s)`); process.exit(1); }
 console.log("\nTudo certo.");

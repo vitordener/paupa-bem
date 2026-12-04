@@ -222,6 +222,21 @@ button.transaction-row:hover{background:#f6faf7}button.transaction-row:focus-vis
 .lf-clear{justify-self:start;padding:0}
 .list-summary{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:10px;color:#7c8983;margin:0 0 4px;font-variant-numeric:tabular-nums}
 .list-summary b{color:var(--ink)}
+.list-cats-toggle{margin-left:auto;font-size:10px;display:inline-flex;align-items:center;gap:4px;-webkit-tap-highlight-color:transparent}
+.list-cats{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:4px 0 10px;background:#fafcfb;display:grid;gap:10px}
+.list-cats-group h3{margin:0 0 4px;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#7c8983}
+.list-cats-group ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.list-cat-row{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto auto 38px;align-items:center;gap:2px 10px;padding:6px 8px;border:1px solid transparent;border-radius:8px;background:transparent;cursor:pointer;text-align:left;font:inherit;font-size:11px;color:#3d4a42;font-variant-numeric:tabular-nums;-webkit-tap-highlight-color:transparent}
+@media(hover:hover){.list-cat-row:hover{background:#f0f5f2}}
+.list-cat-row.on{background:#e9f6ef;border-color:#cfe6d8}
+.list-cat-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--ink)}
+.list-cat-count{color:#9aa49e;font-size:10px}
+.list-cat-row b{color:var(--ink);font-weight:700}
+.list-cat-pct{color:#7c8983;font-size:10px;text-align:right}
+.list-cat-track{grid-column:1/-1;height:4px;border-radius:4px;background:#eef2ef;overflow:hidden}
+.list-cat-fill{display:block;height:100%;border-radius:4px;background:var(--series-coral)}
+.list-cats-group.income .list-cat-fill{background:var(--series-green)}
+.list-cats-note{margin:0;font-size:10px;color:#9aa49e}
 @media(max-width:760px){.lf-grid{grid-template-columns:1fr 1fr}.table-tools{flex-wrap:wrap}.table-tools .search-box{flex-basis:100%;order:-1}}
 @media(max-width:760px){.lf-types{display:grid;grid-template-columns:1fr 1fr}}
 .receipt-field{margin:0 0 14px}

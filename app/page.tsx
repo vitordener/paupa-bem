@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarRange, ChevronLeft, ChevronRight, Download, Pin, WandSparkles, FileText, SlidersHorizontal, Home as HomeIcon, Paperclip, Bell, FileUp,
-  Check, Landmark, LayoutDashboard, ListChecks, LogOut, Pencil, Trash2, PiggyBank, Plus, Repeat, Search, Sparkles, Split, Star, Tags, TrendingUp, Wallet, X,
+  ChartPie, Check, Landmark, LayoutDashboard, ListChecks, LogOut, Pencil, Trash2, PiggyBank, Plus, Repeat, Search, Sparkles, Split, Star, Tags, TrendingUp, Wallet, X,
 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import { authLinkError, hasSupabaseConfig, openedFromRecoveryLink, supabase } from "@/lib/supabase";
@@ -40,7 +40,7 @@ import GoalDetail from "@/app/components/GoalDetail";
 import TransactionModal from "@/app/components/TransactionModal";
 import UndoToast from "@/app/components/UndoToast";
 import TrashModal from "@/app/components/TrashModal";
-import { matchSearch, parseSearch } from "@/lib/search";
+import { matchSearch, parseSearch, totalsByCategory } from "@/lib/search";
 
 type ListItem = { type: "tx"; t: Transaction } | { type: "tr"; tr: Transfer };
 const itemDate = (item: ListItem) => (item.type === "tx" ? item.t.date : item.tr.date);
@@ -282,6 +282,10 @@ export default function Home() {
   const listFiltered = filterCount > 0 || !!term || !!categoryFilter || !!accountFilter;
   const listIncome = visible.reduce((s, i) => s + (i.type === "tx" && i.t.kind === "income" ? i.t.amount : 0), 0);
   const listExpense = visible.reduce((s, i) => s + (i.type === "tx" && i.t.kind === "expense" ? i.t.amount : 0), 0);
+  // Resumo por categoria do que a lista mostra (busca, filtros, conta).
+  const [catSummary, setCatSummary] = useState(false);
+  const listTotals = totalsByCategory(visibleTx.flatMap(i => (i.type === "tx" ? [i.t] : [])));
+  const canSummarize = listTotals.expense.length + listTotals.income.length >= 2 || (!!categoryFilter && visibleTx.length > 0);
 
   function changeFilters(next: ListFilters) {
     setFilters(next);
@@ -899,7 +903,41 @@ export default function Home() {
                   <span><b>{visible.length}</b> {visible.length === 1 ? "movimentação" : "movimentações"}</span>
                   {listIncome > 0 && <span>Entradas <b>{money(listIncome)}</b></span>}
                   {listExpense > 0 && <span>Saídas <b>{money(listExpense)}</b></span>}
+                  {canSummarize && (
+                    <button type="button" className="text-button list-cats-toggle" aria-expanded={catSummary} aria-controls="list-cats"
+                      onClick={() => setCatSummary(v => !v)}><ChartPie size={12} aria-hidden="true"/> {catSummary ? "Esconder categorias" : "Por categoria"}</button>
+                  )}
                 </p>
+              )}
+              {loaded && listFiltered && visible.length > 0 && canSummarize && catSummary && (
+                <div id="list-cats" className="list-cats">
+                  {([["expense", "Saídas", listTotals.expense], ["income", "Entradas", listTotals.income]] as const).map(([kind, label, rows]) => rows.length > 0 && (
+                    <section key={kind} className={`list-cats-group ${kind}`} aria-label={`${label} por categoria`}>
+                      <h3>{label} por categoria</h3>
+                      <ul>
+                        {rows.map(r => {
+                          const pctText = r.share >= 0.995 ? "100%" : r.share < 0.01 ? "<1%" : `${Math.round(r.share * 100)}%`;
+                          const on = categoryFilter === r.categoryId;
+                          return (
+                            <li key={r.categoryId}>
+                              <button type="button" className={`list-cat-row${on ? " on" : ""}`} aria-pressed={on}
+                                aria-label={`${nameOf(r.categoryId)}: ${money(r.amount)}, ${pctText} das ${label.toLowerCase()}, ${r.count} ${r.count === 1 ? "lançamento" : "lançamentos"}`}
+                                title={on ? "Ver todas as categorias de novo" : "Ver só os lançamentos desta categoria"}
+                                onClick={() => changeCategoryFilter(on ? null : r.categoryId)}>
+                                <span className="list-cat-name">{nameOf(r.categoryId)}</span>
+                                <span className="list-cat-count">{r.count}×</span>
+                                <b>{money(r.amount)}</b>
+                                <span className="list-cat-pct">{pctText}</span>
+                                <span className="list-cat-track" aria-hidden="true"><span className="list-cat-fill" style={{ width: `${Math.max(r.share * 100, 1)}%` }}/></span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </section>
+                  ))}
+                  <p className="list-cats-note">{categoryFilter ? "Toque na categoria de novo para voltar a ver todas." : "Toque numa categoria para ver só os lançamentos dela."}</p>
+                </div>
               )}
               {ruleOffer && !selecting && (
                 <RuleOffer key={`${ruleOffer.categoryId}-${ruleOffer.suggestions.map(x => x.pattern).join("|")}`} offer={ruleOffer}
