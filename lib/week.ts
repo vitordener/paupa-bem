@@ -87,6 +87,28 @@ export function weekHistory(items: WeekItem[], today: string, n = 8): PastWeek[]
   return weeks;
 }
 
+/** Sugestão de teto a partir das semanas fechadas: a média e uma meta 10% menor, em valores redondos. */
+export type LimitSuggestion = { weeks: number; average: number; min: number; max: number; suggested: number; lower: number | null };
+
+/** Arredonda para um valor fácil de lembrar: de 5 em 5 até 100, de 10 em 10 até 1.000, depois de 50 em 50. */
+const stepOf = (v: number) => (v < 100 ? 5 : v < 1000 ? 10 : 50);
+
+/** Precisa de pelo menos 2 semanas fechadas e algum gasto nelas. */
+export function limitSuggestion(history: PastWeek[]): LimitSuggestion | null {
+  if (history.length < 2) return null;
+  const spent = history.map(h => h.spent);
+  const average = round(spent.reduce((a, b) => a + b, 0) / spent.length);
+  if (average <= 0) return null;
+  const step = stepOf(average);
+  const suggested = Math.max(step, Math.round(average / step) * step);
+  const target = average * 0.9, lowStep = stepOf(target);
+  const lowered = Math.floor(target / lowStep) * lowStep;
+  return {
+    weeks: history.length, average, min: Math.min(...spent), max: Math.max(...spent), suggested,
+    lower: lowered > 0 && lowered < suggested ? lowered : null,
+  };
+}
+
 /** Mudança de teto: vale a partir da semana `week` (segunda-feira); amount null = sem teto. */
 export type LimitChange = { week: string; amount: number | null };
 

@@ -1,5 +1,5 @@
 // Testes do resumo da semana: node --no-warnings lib/week.test.ts
-import { limitForWeek, mondayOf, recordLimit, weekHistory, weekSummary, type WeekItem } from "./week.ts";
+import { limitSuggestion, limitForWeek, mondayOf, recordLimit, weekHistory, weekSummary, type WeekItem } from "./week.ts";
 
 let fails = 0;
 const ok = (c: boolean, m: string) => { console.log(`${c ? "OK  " : "FAIL"} ${m}`); if (!c) fails++; };
@@ -58,5 +58,16 @@ ok(limitForWeek(changes, "2026-10-26") === null && limitForWeek(changes, "2026-1
 const removed = recordLimit(changes, "2026-11-25", null);
 ok(limitForWeek(removed, "2026-11-23") === null && limitForWeek(removed, "2026-11-16") === 250, "remover vale dali em diante");
 ok(mondayOf("2026-12-06") === "2026-11-30" && mondayOf("2026-11-30") === "2026-11-30", "segunda-feira da semana");
+// Sugestão de teto.
+const sug = limitSuggestion(weekHistory([e("2026-11-05", 0.01), e("2026-11-15", 289.9), e("2026-11-16", 23.5)], "2026-12-04"));
+ok(JSON.stringify(sug) === '{"weeks":4,"average":78.35,"min":0,"max":289.9,"suggested":80,"lower":70}', "média de 4 semanas: " + JSON.stringify(sug));
+const big = limitSuggestion([{ start: "a", end: "b", spent: 1234 }, { start: "c", end: "d", spent: 1500 }]);
+ok(big?.suggested === 1350 && big.lower === 1200, `acima de 1.000: de 50 em 50 (${big?.suggested}, ${big?.lower})`);
+const mid = limitSuggestion([{ start: "a", end: "b", spent: 412 }, { start: "c", end: "d", spent: 530 }]);
+ok(mid?.suggested === 470 && mid.lower === 420, `de 10 em 10 (${mid?.suggested}, ${mid?.lower})`);
+const tiny = limitSuggestion([{ start: "a", end: "b", spent: 3 }, { start: "c", end: "d", spent: 2 }]);
+ok(tiny?.suggested === 5 && tiny.lower === null, `gasto pequeno: mínimo 5, sem meta menor (${tiny?.suggested}, ${tiny?.lower})`);
+ok(limitSuggestion([{ start: "a", end: "b", spent: 300 }]) === null, "uma semana só: sem sugestão");
+ok(limitSuggestion([{ start: "a", end: "b", spent: 0 }, { start: "c", end: "d", spent: 0 }]) === null, "sem gastos: sem sugestão");
 if (fails) { console.log(`\n${fails} falha(s)`); process.exit(1); }
 console.log("\nTudo certo.");

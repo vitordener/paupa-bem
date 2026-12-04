@@ -1206,6 +1206,12 @@ html[data-theme="dark"] .wk-limit-form input {
 html[data-theme="dark"] .wk-limit-form input:focus {
     border-color: #408164
 }
+html[data-theme="dark"] .wk-limit-suggest {
+    color: #b0c0b6
+}
+html[data-theme="dark"] .wk-limit-suggest b {
+    color: var(--ink)
+}
 html[data-theme="dark"] .wk-limit-hint {
     color: #94a29c
 }

@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Check, Gauge } from "lucide-react";
 import { money, parseAmount } from "@/lib/finance";
 import { StoreError } from "@/lib/store";
-import { limitForWeek, weekHistory, weekSummary, type LimitChange, type WeekItem } from "@/lib/week";
+import { limitForWeek, limitSuggestion, weekHistory, weekSummary, type LimitChange, type WeekItem } from "@/lib/week";
 
 const SHORT = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 const LONG = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"];
@@ -28,6 +28,7 @@ export default function WeekPanel({ items, today, nameOf, limit, limitHistory, o
   const [error, setError] = useState("");
   const w = useMemo(() => weekSummary(items, today), [items, today]);
   const history = useMemo(() => weekHistory(items, today), [items, today]);
+  const suggestion = useMemo(() => limitSuggestion(history), [history]);
   const [histFocus, setHistFocus] = useState<number | null>(null);
   const todayIdx = w.days.findIndex(d => d.date === today);
   const [focus, setFocus] = useState(todayIdx);
@@ -89,6 +90,26 @@ export default function WeekPanel({ items, today, nameOf, limit, limitHistory, o
             <input autoFocus inputMode="decimal" value={value} onChange={e => setValue(e.target.value)} placeholder="Ex.: 500,00"
               onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); setEditing(false); } }} />
           </label>
+          {suggestion && (() => {
+            const asInput = (v: number) => v.toFixed(2).replace(".", ",");
+            const picked = parseAmount(value);
+            const options: [number, string][] = [[suggestion.suggested, "a média"], ...(suggestion.lower !== null ? [[suggestion.lower, "10% a menos"] as [number, string]] : [])];
+            return (
+              <div className="wk-limit-suggest" role="group" aria-label="Sugestão de teto">
+                <p>Nas últimas {suggestion.weeks} semanas, você gastou em média <b>{money(suggestion.average)}</b> por semana
+                  {suggestion.min !== suggestion.max && <> (de {money(suggestion.min)} a {money(suggestion.max)})</>}.</p>
+                <div>
+                  {options.map(([v, why]) => (
+                    <button key={why} type="button" className={`chip${picked === v ? " chip-active" : ""}`} aria-pressed={picked === v}
+                      onClick={() => { setValue(asInput(v)); setError(""); }}>
+                      Usar {money(v)} <span>{why}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
+          {!suggestion && <p className="wk-limit-suggest wk-limit-nosuggest">Depois de 2 semanas completas com gastos, aqui aparece uma sugestão de valor com base na sua média.</p>}
           <p className="wk-limit-hint">Vale para toda semana, de segunda a domingo. Com as notificações ativadas (sino no topo), você recebe um aviso ao chegar a 80% e a 100% do teto, e o resumo de domingo diz se ficou dentro.</p>
           {error && <p className="form-error" role="alert">{error}</p>}
           <div className="wk-limit-actions">
